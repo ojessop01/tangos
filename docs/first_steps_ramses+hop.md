@@ -115,3 +115,26 @@ Explore what's possible
 -----------------------
 
 Now that you have a minimal functioning _tangos_ database, proceed to the [data exploration](data_exploration.md) tutorial.
+
+Using HBT+ subhalo catalogues instead
+------------------------------------
+
+Dark-matter-only [HBT+](https://github.com/SWIFTSIM/HBT-HERONS) catalogues of Ramses outputs can be used in place of HOP
+by selecting the corresponding input handler when adding the simulation:
+
+```
+tangos add my_ramses_sim --handler pynbody.RamsesHBTPlusInputHandler --min-particles 100
+```
+
+The `SubSnap_NNN` files can be anywhere within the simulation folder, up to three levels down (e.g. in
+`my_ramses_sim/hbt/NNN/`); each is matched to its Ramses output through the `SnapshotId` it stores, which HBT+ sets to the
+Ramses output number. Outputs without an HBT+ catalogue are not added. Some points to bear in mind:
+
+ * The finder id of each object is its HBT+ `TrackId`, which persists from one output to the next. `tangos link` therefore
+   connects subhalos by `TrackId` within a simulation, while matching between two different simulations
+   (`tangos crosslink`) still uses dark matter particles.
+ * HBT+ tracks only the dark matter, so the particles of each halo are dark matter particles. Properties that are
+   calculated within a region around the halo (such as those computed from the `shrink_center`) still see the gas and
+   stars.
+ * `tangos import-properties` imports the HBT+ quantities (`Mbound`, `VmaxPhysical`, `ComovingMostBoundPosition`, ...) in
+   the units in which HBT+ stored them, along with `parent` and `child` links between nested subhalos.

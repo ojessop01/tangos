@@ -753,19 +753,51 @@ class RamsesHBTPlusInputHandler(RamsesCatalogueMixin, PynbodyInputHandler):
         f = self.load_timestep(ts_extension)
         h = _loaded_halocats.get(id(f), lambda: None)()
         if h is None:
-            # HBT+ only knows about dark matter. Ramses numbers star particles independently, so their iords collide
-            # with dark matter iords, and gas cells have no iord at all; the catalogue therefore has to be attached
-            # to the dark matter alone. Halos remain views of the full snapshot.
-            f_dm = f.dm
-            h = pynbody.halo.hbtplus.HBTPlusCatalogue(f_dm, halo_numbers='track',
-                                                      filename=self._hbt_filename(ts_extension))
+            h = self._get_catalogue_class()(f, halo_numbers='track', filename=self._hbt_filename(ts_extension))
             _loaded_halocats[id(f)] = weakref.ref(h)
             f._db_current_halocat = h # keep alive for lifetime of simulation
-            f._db_current_halocat_base = f_dm # the catalogue only holds a weak reference to its base
         return h
+
+    _catalogue_class = None
+
+    @classmethod
+    def _get_catalogue_class(cls):
+        # defined on first use, because pynbody is only imported when a handler is constructed
+        if RamsesHBTPlusInputHandler._catalogue_class is None:
+            class RamsesDarkMatterHBTPlusCatalogue(pynbody.halo.hbtplus.HBTPlusCatalogue):
+                """An HBT+ catalogue of a full Ramses snapshot, whose particle IDs refer to its dark matter"""
+                def _init_iord_to_fpos(self):
+                    # only built when particles are first needed, since enumerating objects does not need it
+                    if not hasattr(self, "_iord_to_fpos"):
+                        self._iord_to_fpos = RamsesHBTPlusInputHandler._dark_matter_iord_to_fpos(self.base)
+            RamsesHBTPlusInputHandler._catalogue_class = RamsesDarkMatterHBTPlusCatalogue
+        return RamsesHBTPlusInputHandler._catalogue_class
+
+    def _hbt_catalogue_is_empty(self, ts_extension):
+        # pynbody cannot open an HBT+ catalogue without any subhalos, which HBT+ writes for early outputs
+        import h5py
+        with h5py.File(self._hbt_filename(ts_extension), 'r', locking=False) as f:
+            return int(f['NumberOfSubhalosInAllFiles'][0]) == 0
+
+    @staticmethod
+    def _dark_matter_iord_to_fpos(f):
+        """Map HBT+ particle IDs to positions in the full snapshot, looking only among the dark matter
+
+        HBT+ only knows about dark matter. Ramses numbers star particles independently, so their iords collide
+        with dark matter iords, and gas cells have no iord at all. Every other particle is therefore given a
+        unique negative placeholder that no HBT+ particle ID can match. The catalogue itself stays attached to the
+        full snapshot, so that its particle indices remain valid wherever it is reattached to that snapshot (as
+        the pynbody server does when it shares catalogues between processes)."""
+        from pynbody.halo.details.iord_mapping import make_iord_to_offset_mapper
+
+        iord = -1 - np.arange(len(f), dtype=np.int64)
+        iord[f._get_family_slice(pynbody.family.dm)] = f.dm['iord']
+        return make_iord_to_offset_mapper(iord)
 
     def enumerate_objects(self, ts_extension, object_typetag="halo", min_halo_particles=config.min_halo_particles):
         try:
+            if self._hbt_catalogue_is_empty(ts_extension):
+                return
             h = self.get_catalogue(ts_extension, object_typetag)
         except Exception:
             logger.warning("Unable to read %ss using pynbody; assuming step has none", object_typetag)
@@ -779,11 +811,15 @@ class RamsesHBTPlusInputHandler(RamsesCatalogueMixin, PynbodyInputHandler):
                 yield finder_offset, int(track_id), int(nbound), 0, 0
 
     def available_object_property_names_for_timestep(self, ts_extension, object_typetag):
+        if self._hbt_catalogue_is_empty(ts_extension):
+            return []
         h = self.get_catalogue(ts_extension, object_typetag)
         all_properties = h.get_properties_all_halos(with_units=False)
         return [k for k in all_properties.keys() if k not in ('parent', 'children')] + ['parent', 'child']
 
     def iterate_object_properties_for_timestep(self, ts_extension, object_typetag, property_names):
+        if self._hbt_catalogue_is_empty(ts_extension):
+            return
         h = self.get_catalogue(ts_extension, object_typetag)
         all_properties = h.get_properties_all_halos(with_units=False)
 
@@ -812,6 +848,11 @@ class RamsesHBTPlusInputHandler(RamsesCatalogueMixin, PynbodyInputHandler):
                       dm_only=True, threshold=0.005, object_typetag='halo',
                       output_handler_for_ts2=None,
                       fuzzy_match_kwa={}):
+
+        handler_2 = output_handler_for_ts2 if output_handler_for_ts2 is not None else self
+        if object_typetag=='halo' and (self._hbt_catalogue_is_empty(ts1) or (
+                isinstance(handler_2, RamsesHBTPlusInputHandler) and handler_2._hbt_catalogue_is_empty(ts2))):
+            return {}
 
         if object_typetag=='halo' and output_handler_for_ts2 is self:
             # specialised case: within one simulation, HBT+ tracks persist from step to step, so match by TrackId

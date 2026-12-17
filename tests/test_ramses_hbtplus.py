@@ -30,11 +30,12 @@ tracks = {
     2: {0: (np.concatenate((np.arange(1, 201), np.arange(301, 306))), -1),
         1: (np.arange(201, 281), 0),
         2: (np.array([], dtype=np.int64), 0),
-        3: (np.arange(401, 461), -1)}
+        3: (np.arange(401, 461), -1)},
+    4: {}  # a catalogue without any subhalos, as HBT+ writes for outputs before the first haloes form
 }
 
 # HBT+ snapshot index (which names its files) of each Ramses output, deliberately different from the output number
-hbt_snapshot_index = {1: 0, 2: 1}
+hbt_snapshot_index = {1: 0, 2: 1, 4: 2}
 
 # TrackIds in the second simulation are unrelated to those in the first, as they would be in an independent run
 track_id_offset_in_copy = 10
@@ -161,10 +162,10 @@ def _write_hbt_catalogue(sim_dir, output_number, track_id_offset):
 
 
 def _write_simulation(sim_dir, track_id_offset):
-    for output_number in (1, 2, 3):
+    for output_number in (1, 2, 3, 4):
         _write_ramses_output(sim_dir, output_number)
     # output 3 has no HBT+ catalogue, and should not be added
-    for output_number in (1, 2):
+    for output_number in (1, 2, 4):
         _write_hbt_catalogue(sim_dir, output_number, track_id_offset)
 
 
@@ -204,7 +205,19 @@ def test_catalogues_matched_by_snapshot_id():
         handler._hbt_filename("output_00003")
 
 def test_timesteps_without_catalogue_are_skipped():
-    assert [ts.extension for ts in db.get_simulation(sim_name).timesteps] == ["output_00001", "output_00002"]
+    assert [ts.extension for ts in db.get_simulation(sim_name).timesteps] == ["output_00001", "output_00002",
+                                                                              "output_00004"]
+
+def test_empty_catalogue():
+    assert list(handler.enumerate_objects("output_00004", min_halo_particles=50)) == []
+    assert handler.available_object_property_names_for_timestep("output_00004", "halo") == []
+    assert list(handler.iterate_object_properties_for_timestep("output_00004", "halo", ["Mbound"])) == []
+    assert handler.match_objects("output_00002", "output_00004", 0, None, output_handler_for_ts2=handler) == {}
+    copy_handler = pynbody_outputs.RamsesHBTPlusInputHandler(copy_sim_name)
+    assert handler.match_objects("output_00004", "output_00004", 0, None, output_handler_for_ts2=copy_handler) == {}
+    assert handler.match_objects("output_00002", "output_00004", 0, None, output_handler_for_ts2=copy_handler) == {}
+    # the timestep itself is still added, with no objects
+    assert db.get_timestep(sim_name + "/output_00004").halos.count() == 0
 
 def test_enumerate_objects():
     # tracks are enumerated as (finder_offset, TrackId, NDM, 0, 0); tracks below min_halo_particles are skipped
@@ -231,6 +244,19 @@ def test_halo_particles_are_dark_matter_only():
 def test_halo_is_view_of_full_snapshot():
     h = db.get_halo(sim_name + "/output_00001/1").load()
     assert len(h.ancestor) == n_dm + n_star + n_gas_tracer
+
+def test_catalogue_survives_reattachment_to_snapshot():
+    # load-mode=server-shared-mem moves catalogues between processes through their portable state, and
+    # reattaches them to the full snapshot; the particle indices must refer to that snapshot
+    import pynbody
+    f = handler.load_timestep("output_00002")
+    h = handler.get_catalogue("output_00002", "halo")
+    h.load_all()
+    h_shared = pynbody.halo.HaloCatalogue.from_portable_state(h.get_portable_state(), f)
+    for track_id in (0, 1, 3):
+        halo = h_shared[track_id]
+        assert len(halo.st) == 0
+        npt.assert_equal(np.sort(halo.dm['iord']), tracks[2][track_id][0])
 
 def test_import_properties():
     importer = property_importer.PropertyImporter()

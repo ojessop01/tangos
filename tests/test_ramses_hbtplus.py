@@ -170,7 +170,14 @@ def _write_simulation(sim_dir, track_id_offset):
 
 
 def setup_module():
-    global base_dir, handler
+    global base_dir, handler, pynbody_threads
+    import pynbody
+
+    # Tests that fork processes later (e.g. the pynbody server tests) can deadlock if pynbody has started OpenMP
+    # threads in this process beforehand, so keep pynbody single-threaded here
+    pynbody_threads = pynbody.config['number_of_threads']
+    pynbody.config['number_of_threads'] = 1
+
     parallel_tasks.use('null')
     testing.init_blank_db_for_testing()
 
@@ -194,6 +201,13 @@ def teardown_module():
     handler = None
     gc.collect()
     shutil.rmtree(base_dir, ignore_errors=True)
+
+    # Some pynbody versions read Ramses files with a pool of processes that otherwise lives until exit
+    import pynbody.snapshot.ramses
+    ramses_snap = getattr(pynbody.snapshot.ramses, "RamsesSnap", None)
+    if getattr(ramses_snap, "reader_pool", None) is not None:
+        ramses_snap._cleanup_reader_pool()
+    pynbody.config['number_of_threads'] = pynbody_threads
 
 def test_handler_name():
     assert pynbody_outputs.RamsesHBTPlusInputHandler.handler_class_name() == "pynbody.RamsesHBTPlusInputHandler"

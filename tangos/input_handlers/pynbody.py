@@ -4,6 +4,7 @@ import glob
 import os
 import os.path
 import pathlib
+import re
 import time
 import weakref
 from collections import defaultdict
@@ -689,6 +690,191 @@ class RamsesAHFInputHandler(RamsesCatalogueMixin, AHFInputHandler):
         "a", "omegaM0", "omegaL0","h", "fstart", "ovdens", "nbins",
         "halo_id", "ID" # will be accesisble through finder_id()
     )
+
+class RamsesHBTPlusInputHandler(RamsesCatalogueMixin, PynbodyInputHandler):
+    """Handling Ramses outputs with dark-matter-only HBT+ (e.g. HBT-HERONS) subhalo catalogues
+
+    HBT+ files (SubSnap_NNN.hdf5, or SubSnap_NNN.0.hdf5, SubSnap_NNN.1.hdf5, ... when split) may be anywhere in the
+    simulation folder, up to config.max_traverse_depth levels down. They are matched to Ramses outputs through the
+    SnapshotId stored in each file, which is the Ramses output number, rather than through the NNN of their name,
+    which is the HBT+ snapshot index and differs from the output number when HBT+ only analysed some of the outputs.
+
+    Objects are numbered by their HBT+ TrackId, so that the finder id of a subhalo is the same at every step.
+    HBT+ properties are imported as they are stored, i.e. in the units given in the 'Units' group of the
+    catalogue (by default comoving Mpc/h, 1e10 Msol/h and physical km/s).
+    """
+
+    patterns = ["output_0????"]
+    auxiliary_file_patterns = ["SubSnap_???.hdf5", "SubSnap_???.0.hdf5"]
+
+    _hbt_first_file_regex = re.compile(r"SubSnap_\d+(\.0)?\.hdf5$")
+    _ramses_output_number_regex = re.compile(r"output_(\d+)$")
+
+    def _get_hbt_filenames_by_snapshot_id(self):
+        if not hasattr(self, "_hbt_filenames_by_snapshot_id"):
+            import h5py
+
+            base = os.path.join(config.base, self.basename)
+            hbt_filenames_by_snapshot_id = {}
+            for filename in sorted(finding.find(basename=base + "/", patterns=["SubSnap_*.hdf5"])):
+                if not self._hbt_first_file_regex.match(os.path.basename(filename)):
+                    continue
+                with h5py.File(filename, 'r', locking=False) as f:
+                    snapshot_id = int(f['SnapshotId'][0])
+                if snapshot_id in hbt_filenames_by_snapshot_id:
+                    raise OSError("HBT+ catalogues %r and %r are both for Ramses output %d" % (
+                        hbt_filenames_by_snapshot_id[snapshot_id], filename, snapshot_id))
+                hbt_filenames_by_snapshot_id[snapshot_id] = filename
+            self._hbt_filenames_by_snapshot_id = hbt_filenames_by_snapshot_id
+        return self._hbt_filenames_by_snapshot_id
+
+    def _hbt_filename(self, ts_extension):
+        output_number = int(self._ramses_output_number_regex.search(ts_extension.rstrip("/")).group(1))
+        try:
+            return self._get_hbt_filenames_by_snapshot_id()[output_number]
+        except KeyError:
+            raise OSError("No HBT+ catalogue found for Ramses output %d" % output_number) from None
+
+    def _is_able_to_load(self, ts_extension):
+        filepath = self._extension_to_filename(ts_extension)
+        try:
+            pynbody.load(filepath)
+            if self.quicker:
+                logger.warning("Pynbody was able to load %r, but because 'quicker' flag is set we won't check whether it can also load the halo files", filepath)
+            else:
+                self._hbt_filename(ts_extension)
+            return True
+        except (OSError, RuntimeError):
+            return False
+
+    def get_catalogue(self, ts_extension, object_typetag) -> pynbody.halo.HaloCatalogue:
+        if object_typetag!= 'halo':
+            raise ValueError("Unknown object type %r" % object_typetag)
+        f = self.load_timestep(ts_extension)
+        h = _loaded_halocats.get(id(f), lambda: None)()
+        if h is None:
+            h = self._get_catalogue_class()(f, halo_numbers='track', filename=self._hbt_filename(ts_extension))
+            _loaded_halocats[id(f)] = weakref.ref(h)
+            f._db_current_halocat = h # keep alive for lifetime of simulation
+        return h
+
+    _catalogue_class = None
+
+    @classmethod
+    def _get_catalogue_class(cls):
+        # defined on first use, because pynbody is only imported when a handler is constructed
+        if RamsesHBTPlusInputHandler._catalogue_class is None:
+            class RamsesDarkMatterHBTPlusCatalogue(pynbody.halo.hbtplus.HBTPlusCatalogue):
+                """An HBT+ catalogue of a full Ramses snapshot, whose particle IDs refer to its dark matter"""
+                def _init_iord_to_fpos(self):
+                    # only built when particles are first needed, since enumerating objects does not need it
+                    if not hasattr(self, "_iord_to_fpos"):
+                        self._iord_to_fpos = RamsesHBTPlusInputHandler._dark_matter_iord_to_fpos(self.base)
+            RamsesHBTPlusInputHandler._catalogue_class = RamsesDarkMatterHBTPlusCatalogue
+        return RamsesHBTPlusInputHandler._catalogue_class
+
+    def _hbt_catalogue_is_empty(self, ts_extension):
+        # pynbody cannot open an HBT+ catalogue without any subhalos, which HBT+ writes for early outputs
+        import h5py
+        with h5py.File(self._hbt_filename(ts_extension), 'r', locking=False) as f:
+            return int(f['NumberOfSubhalosInAllFiles'][0]) == 0
+
+    @staticmethod
+    def _dark_matter_iord_to_fpos(f):
+        """Map HBT+ particle IDs to positions in the full snapshot, looking only among the dark matter
+
+        HBT+ only knows about dark matter. Ramses numbers star particles independently, so their iords collide
+        with dark matter iords, and gas cells have no iord at all. Every other particle is therefore given a
+        unique negative placeholder that no HBT+ particle ID can match. The catalogue itself stays attached to the
+        full snapshot, so that its particle indices remain valid wherever it is reattached to that snapshot (as
+        the pynbody server does when it shares catalogues between processes)."""
+        from pynbody.halo.details.iord_mapping import make_iord_to_offset_mapper
+
+        iord = -1 - np.arange(len(f), dtype=np.int64)
+        iord[f._get_family_slice(pynbody.family.dm)] = f.dm['iord']
+        return make_iord_to_offset_mapper(iord)
+
+    def enumerate_objects(self, ts_extension, object_typetag="halo", min_halo_particles=config.min_halo_particles):
+        try:
+            if self._hbt_catalogue_is_empty(ts_extension):
+                return
+            h = self.get_catalogue(ts_extension, object_typetag)
+        except Exception:
+            logger.warning("Unable to read %ss using pynbody; assuming step has none", object_typetag)
+            return
+
+        # Enumerate from the catalogue without loading any particles. HBT+ keeps tracks that have lost their bound
+        # mass (with Nbound of 0 or 1), which the particle number cut removes.
+        all_properties = h.get_properties_all_halos(with_units=False)
+        for finder_offset, (track_id, nbound) in enumerate(zip(all_properties['TrackId'], all_properties['Nbound'])):
+            if nbound >= min_halo_particles:
+                yield finder_offset, int(track_id), int(nbound), 0, 0
+
+    def available_object_property_names_for_timestep(self, ts_extension, object_typetag):
+        if self._hbt_catalogue_is_empty(ts_extension):
+            return []
+        h = self.get_catalogue(ts_extension, object_typetag)
+        all_properties = h.get_properties_all_halos(with_units=False)
+        return [k for k in all_properties.keys() if k not in ('parent', 'children')] + ['parent', 'child']
+
+    def iterate_object_properties_for_timestep(self, ts_extension, object_typetag, property_names):
+        if self._hbt_catalogue_is_empty(ts_extension):
+            return
+        h = self.get_catalogue(ts_extension, object_typetag)
+        all_properties = h.get_properties_all_halos(with_units=False)
+
+        for finder_offset, track_id in enumerate(all_properties['TrackId']):
+            all_data = [finder_offset, int(track_id)]
+            for k in property_names:
+                if k == 'parent':
+                    # pynbody translates NestedParentTrackId into a halo number, which here is a TrackId;
+                    # -1 means the object is not nested in another
+                    parent_track_id = all_properties['parent'][finder_offset]
+                    if parent_track_id != -1:
+                        data = proxy_object.IncompleteProxyObjectFromFinderId(int(parent_track_id), 'halo')
+                    else:
+                        data = None
+                elif k == 'child':
+                    data = [proxy_object.IncompleteProxyObjectFromFinderId(int(child_track_id), 'halo')
+                            for child_track_id in all_properties['children'][finder_offset]]
+                elif k in all_properties:
+                    data = all_properties[k][finder_offset]
+                else:
+                    data = None
+                all_data.append(data)
+            yield all_data
+
+    def match_objects(self, ts1, ts2, halo_min, halo_max,
+                      dm_only=True, threshold=0.005, object_typetag='halo',
+                      output_handler_for_ts2=None,
+                      fuzzy_match_kwa={}):
+
+        handler_2 = output_handler_for_ts2 if output_handler_for_ts2 is not None else self
+        if object_typetag=='halo' and (self._hbt_catalogue_is_empty(ts1) or (
+                isinstance(handler_2, RamsesHBTPlusInputHandler) and handler_2._hbt_catalogue_is_empty(ts2))):
+            return {}
+
+        if object_typetag=='halo' and output_handler_for_ts2 is self:
+            # specialised case: within one simulation, HBT+ tracks persist from step to step, so match by TrackId
+            h1 = self.get_catalogue(ts1, 'halo')
+            h2 = self.get_catalogue(ts2, 'halo')
+
+            track_ids_2 = {int(track_id) for track_id in h2.get_properties_all_halos(with_units=False)['TrackId']}
+
+            if halo_max is None:
+                halo_max = np.inf
+
+            matches = {}
+            for track_id in h1.get_properties_all_halos(with_units=False)['TrackId']:
+                track_id = int(track_id)
+                if halo_min <= track_id <= halo_max:
+                    matches[track_id] = [(track_id, 1.0)] if track_id in track_ids_2 else []
+            return matches
+
+        else:
+            # different simulations have unrelated TrackIds, so fall back to matching dark matter particles
+            return super().match_objects(ts1, ts2, halo_min, halo_max, dm_only, threshold, object_typetag,
+                                         output_handler_for_ts2)
 
 class ChangaInputHandler(PynbodyInputHandler):
     flags_include = ["dPhysDenMin", "dCStar", "dTempMax",

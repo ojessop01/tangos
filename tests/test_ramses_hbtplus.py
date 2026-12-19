@@ -294,6 +294,18 @@ def test_import_properties():
     assert ts2.halos[0]['child'] == ts2.halos[1]
     assert ts2.halos[1]['parent'] == ts2.halos[0]
 
+def test_hbt_length_unit_is_a_simulation_property():
+    assert db.get_simulation(sim_name)['hbt_length_in_mpch'] == 1.0
+
+def test_shrink_center_seeded_by_hbt():
+    from tangos.properties import providing_class
+    from tangos.properties.pynbody.centring import HBTPlusCentreAndRadius
+    assert providing_class("shrink_center", pynbody_outputs.RamsesHBTPlusInputHandler) is HBTPlusCentreAndRadius
+    # other handlers keep the unseeded centre (CentreAndRadius, unless another test module overrides it)
+    assert not issubclass(providing_class("shrink_center", pynbody_outputs.PynbodyInputHandler),
+                          HBTPlusCentreAndRadius)
+    assert set(HBTPlusCentreAndRadius(None).requires_property()) == {"ComovingMostBoundPosition", "RHalfComoving"}
+
 def test_available_property_names():
     names = handler.available_object_property_names_for_timestep("output_00001", "halo")
     assert "Mbound" in names and "TrackId" in names

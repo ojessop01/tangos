@@ -773,6 +773,17 @@ class RamsesHBTPlusInputHandler(RamsesCatalogueMixin, PynbodyInputHandler):
             RamsesHBTPlusInputHandler._catalogue_class = RamsesDarkMatterHBTPlusCatalogue
         return RamsesHBTPlusInputHandler._catalogue_class
 
+    def get_properties(self):
+        properties = super().get_properties()
+        # HBT+ lengths are in units of LengthInMpch comoving Mpc/h; the centring of HBT+ subhalos needs this
+        import h5py
+        for filename in self._get_hbt_filenames_by_snapshot_id().values():
+            with h5py.File(filename, 'r', locking=False) as f:
+                if 'Units' in f and 'LengthInMpch' in f['Units']:
+                    properties['hbt_length_in_mpch'] = float(f['Units/LengthInMpch'][0])
+                    break
+        return properties
+
     def _hbt_catalogue_is_empty(self, ts_extension):
         # pynbody cannot open an HBT+ catalogue without any subhalos, which HBT+ writes for early outputs
         import h5py

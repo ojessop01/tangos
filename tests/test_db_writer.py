@@ -221,6 +221,12 @@ class DummyLink(DummyProperty):
     def calculate(self, data, entry):
         return proxy_object.IncompleteProxyObjectFromFinderId(1,'halo')
 
+class DummyLinkToBH(properties.PropertyCalculation):
+    names = "dummy_link_to_bh"
+
+    def calculate(self, data, entry):
+        return proxy_object.IncompleteProxyObjectFromFinderId(1,'BH')
+
 class DummyPropertyRequiringLink(DummyProperty):
     names = "dummy_property_requiring_link",
 
@@ -238,6 +244,14 @@ def test_link_property(fresh_database):
     print(run_writer_with_args("dummy_link"))
     assert db.get_default_session().query(db.core.HaloLink).count() == 15
     db.testing.assert_halolists_equal([db.get_halo(2)['dummy_link']], [db.get_halo(1)])
+
+def test_link_property_to_bh(fresh_database):
+    bh = db.core.halo.BH(db.get_timestep("dummy_sim_1/step.1"), 1)
+    db.get_default_session().add(bh)
+    db.get_default_session().commit()
+    print(run_writer_with_args("dummy_link_to_bh", "--type", "halo", "--timesteps-matching", "step.1"))
+    db.testing.assert_halolists_equal([db.get_halo("dummy_sim_1/step.1/1")['dummy_link_to_bh']],
+                                      ["dummy_sim_1/step.1/BH_1"])
 
 def test_link_dependency(fresh_database):
     run_writer_with_args("dummy_property_requiring_link")

@@ -69,6 +69,11 @@ def test_reduce_sum():
     assert results[1] == 8.0
     assert results[2] == 6.0
 
+def test_reduce_shared_target():
+    # in ts1, halos 2 & 4 share a descendant, as do halos 3 & 5
+    results, = db.get_timestep('sim/ts1').calculate_all('match_reduce("sim/ts2", val, "sum")')
+    assert (results == [10.0, 30.0, 20.0, 30.0, 20.0]).all()
+
 def test_unsupported_reduce():
     with assert_raises(ValueError):
         db.get_timestep('sim/ts2').calculate_all('match_reduce("sim/ts1", val, "unsupported")')

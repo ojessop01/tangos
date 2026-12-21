@@ -67,10 +67,12 @@ def match_reduce(source_halos: list[core.halo.Halo],
 
     with core.Session() as session:
         with temporary_halolist.temporary_halolist_table(session, [h.id for h in all_halos]) as tt:
+            # the query has to explicitly include the row number, otherwise the sqlalchemy dedup
+            # process removes any target which is shared between more than one source
             target_halos_supplemented = calculation.supplement_halo_query(
-                temporary_halolist.halo_query(tt)
+                temporary_halolist.enumerated_halo_query(tt)
             )
-            values,  = calculation.values(target_halos_supplemented.all())
+            values,  = calculation.values([x[1] for x in target_halos_supplemented.all()])
 
     values_per_halo = [[] for _ in source_halos]
     for source, value in zip(all_sources, values):

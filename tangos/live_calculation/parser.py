@@ -1,5 +1,7 @@
+import contextlib
 import functools
 import re
+import sys
 import threading
 
 import pyparsing as pp
@@ -106,9 +108,22 @@ array_element << ((live_calculation_property | stored_property) + element_identi
 property_complete = pp.string_start()+value_or_property_name+pp.string_end()
 
 
+# Each level of nested brackets or function calls is parsed by descending through every operator in turn, using
+# around 260 python stack frames. The default recursion limit of 1000 would only allow for two levels.
+_PARSING_RECURSION_LIMIT = 10000
+
+@contextlib.contextmanager
+def _recursion_limit_for_parsing():
+    old_limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(max(old_limit, _PARSING_RECURSION_LIMIT))
+    try:
+        yield
+    finally:
+        sys.setrecursionlimit(old_limit)
+
 def parse_property_name( name):
     """Parse a string in the live-calculation mini-language into a Calculation"""
-    with _parsing_lock:
+    with _parsing_lock, _recursion_limit_for_parsing():
         return property_complete.parse_string(name)[0]
 
 def parse_property_name_if_required(name):

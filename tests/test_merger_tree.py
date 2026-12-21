@@ -11,6 +11,7 @@ import tangos.core.timestep
 import tangos.testing as testing
 import tangos.testing.simulation_generator
 from tangos.relation_finding import tree
+from tangos.tools import merger_tree_patcher
 
 
 def setup_module():
@@ -422,6 +423,13 @@ def test_construct_is_idempotent():
     mt.construct(force=True)
     assert mt._nodes is not nodes
     assert len(mt) == 12
+
+def test_patch_trees_relative_match_option():
+    patcher = merger_tree_patcher.MergerTreePatcher()
+    patcher.parse_command_line(["--relative-match", "NDM()"])
+    assert patcher.options.relative_match == ["NDM()"]
+    patcher.parse_command_line(["--relative-match", "NDM()", "NGas()"])
+    assert patcher.options.relative_match == ["NDM()", "NGas()"]
 
 def test_str_and_summarise():
     mt = tree.MergerTree(tangos.get_halo("sim/ts6/1"))

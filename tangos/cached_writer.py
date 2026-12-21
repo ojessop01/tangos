@@ -16,7 +16,7 @@ def create_property(halo, name, prop, session):
     name_id = name.id
     assert name_id is not None, f"Problem with creating a dictionary item for {name.text}"
 
-    if isinstance(prop, core.halo.Halo):
+    if isinstance(prop, core.halo.SimulationObjectBase):
         px = core.halo_data.HaloLink(halo.id, prop.id, name_id)
     else:
         px = core.halo_data.HaloProperty(halo.id, name_id, prop)

@@ -54,6 +54,8 @@ class Creator(Base):
             print(">>>   ", run.properties.count(), "halo properties")
         if run.simproperties.count() > 0:
             print(">>>   ", run.simproperties.count(), "simulation properties")
+        if run.trackdata.count() > 0:
+            print(">>>   ", run.trackdata.count(), "tracker particle lists")
 
 
 def get_creator(session=None):

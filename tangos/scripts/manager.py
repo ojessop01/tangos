@@ -215,6 +215,8 @@ def _erase_run_content(run):
     run.halolinks.delete()
     run.halos.delete()
     run.properties.delete()
+    run.simproperties.delete()
+    run.trackdata.delete()
     run.timesteps.delete()
     for s in run.simulations:
         core.get_default_session().delete(s)

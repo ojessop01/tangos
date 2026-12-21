@@ -193,6 +193,14 @@ def test_calculate_for_progenitors_bh():
     objs, = h.calculate_for_progenitors("dbid()")
     testing.assert_halolists_equal(objs, ['sim/ts3/BH_1', 'sim/ts2/BH_1', 'sim/ts1/BH_1'])
 
+def test_bh_selection_with_missing_data():
+    """Black holes without the property used to choose between them should be ignored by bh()"""
+    halo = tangos.get_halo("sim/ts1/3")
+    bh_3, bh_4 = tangos.get_halo("sim/ts1/BH_3"), tangos.get_halo("sim/ts1/BH_4")
+    testing.assert_halolists_equal(halo['BH'], [bh_3, bh_4])
+    bh_4['hole_charge'] = 1.0
+    assert halo.calculate("bh('hole_charge', 'max', 'BH')") == bh_4
+
 def test_match_gather():
     ts1_halos, ts3_halos = tangos.get_timestep("sim/ts1").calculate_all('dbid()', 'match("sim/ts3").dbid()')
     testing.assert_halolists_equal(ts1_halos, ['sim/ts1/1','sim/ts1/2','sim/ts1/3', 'sim/ts1/1.1'])

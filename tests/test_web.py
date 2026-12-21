@@ -70,6 +70,17 @@ def test_simulation_page():
     assert response.status_int==200
     assert "table" in response
 
+def test_simulation_page_with_empty_timestep():
+    creator = tangos.testing.simulation_generator.SimulationGeneratorForTests("sim_with_empty_timestep")
+    for num_halos in 1, 0, 3:
+        creator.add_timestep()
+        creator.add_objects_to_timestep(num_halos)
+
+    response = app.get("/sim_with_empty_timestep")
+    rows = [[cell.text().strip() for cell in row.find("td").items()]
+            for row in response.pyquery("table.sortable tr.tangos-data").items()]
+    assert [(row[3], row[2]) for row in rows] == [("ts3", "3"), ("ts2", "0"), ("ts1", "1")]
+
 def test_timestep_page():
     response = app.get("/sim/ts1")
     assert response.status_int==200

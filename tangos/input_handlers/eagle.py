@@ -137,12 +137,6 @@ class EagleLikeInputHandler(PynbodyInputHandler):
         else:
             raise ValueError("Unknown object type %r"%object_typetag)
 
-    @staticmethod
-    def _second_largest(array):
-        max_ = np.max(array)
-        second_max = np.max(array[array!=max_])
-        return second_max
-
     def iterate_object_properties_for_timestep(self, ts_extension, object_typetag, property_names):
         from .pynbody import pynbody
         if object_typetag not in ("halo","group"):
@@ -154,13 +148,14 @@ class EagleLikeInputHandler(PynbodyInputHandler):
 
         logger.info("Calculating child-parent relationships")
         children, unique_indices = np.unique(f_subfind['TangosSubGroupNumber'],return_index=True)
+        # the largest value indicates particles which are not in a subgroup
+        children, unique_indices = children[:-1], unique_indices[:-1]
         parents = f_subfind['GroupNumber'][unique_indices]
         original = f_subfind['SubGroupNumber'][unique_indices]
 
         logger.info("Done; enumerating properties")
         if object_typetag=='halo':
-            num_children = self._second_largest(children)
-            for i in range(num_children):
+            for i in range(np.max(children)+1):
                 row, = np.where(children==i)
                 if len(row)==0:
                     props = {}
@@ -170,8 +165,7 @@ class EagleLikeInputHandler(PynbodyInputHandler):
                 yield [i]+[props.get(n, None) for n in property_names]
         else:
             # must be group
-            num_parents = self._second_largest(parents)
-            for i in range(num_parents):
+            for i in range(np.max(parents)+1):
                 row, = np.where(parents==i)
                 children_proxies = [proxy_object.IncompleteProxyObjectFromFinderId(child, 'halo') for child in children[row]]
                 if len(children_proxies)==0:

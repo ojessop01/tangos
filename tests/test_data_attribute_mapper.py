@@ -163,6 +163,14 @@ def test_int_downcast_from_list():
     assert target.data==3
     target.assert_datatype("int")
 
+def test_downcast_from_list_of_numpy_type():
+    # numpy integers must be cast to a python type, otherwise sqlite stores their raw bytes
+    for data, attribute, expected_type in ([np.int64(3)], "data_int", int), ([np.float32(3.0)], "data_float", float):
+        target = _TestTarget()
+        target.data = data
+        assert target.data == 3
+        assert type(getattr(target, attribute)) is expected_type
+
 def test_old_format():
     data = np.array([1.0,2.0,3.0])
     target = _TestTarget()

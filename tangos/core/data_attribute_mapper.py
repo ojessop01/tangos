@@ -136,7 +136,7 @@ class ArrayDowncastingAttributeMapper(DataAttributeMapper):
 
     def pack(self, data):
         if isinstance(data,list):
-            return data[0]
+            return self.pack(data[0])
         else:
             return self._handled_types[0](data)
 

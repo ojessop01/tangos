@@ -11,6 +11,7 @@ import tangos.core.timestep
 import tangos.testing as testing
 import tangos.testing.simulation_generator
 from tangos.relation_finding import tree
+from tangos.tools import merger_tree_patcher
 
 
 def setup_module():
@@ -401,6 +402,22 @@ def test_timeout_truncates_tree():
     mt = tree.MergerTree(tangos.get_halo("sim/ts6/1"), timeout=-1.0)
     assert mt.truncated
     assert len(mt) == 1 # only the base object survives
+
+def test_patch_tree_without_stars():
+    generator = tangos.testing.simulation_generator.SimulationGeneratorForTests("sim_patch_no_stars")
+    for i in range(2):
+        generator.add_timestep()
+        halo_1, halo_2 = generator.add_objects_to_timestep(2, NDM=[1000, 990])
+        halo_1["shrink_center"] = halo_2["shrink_center"] = np.zeros(3)
+    # the NDM of halo 2 is a better match, but it now has some stars
+    tangos.get_halo("sim_patch_no_stars/ts1/2").NStar = 100
+    tangos.get_halo("sim_patch_no_stars/ts1/1").NDM = 980
+    tangos.get_default_session().commit()
+
+    patcher = merger_tree_patcher.MergerTreePatcher()
+    patcher.parse_command_line(["--for", "sim_patch_no_stars"])
+    patcher.fixup(tangos.get_halo("sim_patch_no_stars/ts2/1"))
+    assert tangos.get_halo("sim_patch_no_stars/ts2/1").previous == tangos.get_halo("sim_patch_no_stars/ts1/1")
 
 def test_no_timeout_by_default():
     """A scripted analysis should not silently get a different tree depending on load"""

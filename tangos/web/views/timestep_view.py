@@ -44,11 +44,11 @@ def timestep_view(request):
 
     if ts.previous is not None:
         previous  = ts.previous.extension, request.route_url('timestep_view', simid=request.matchdict['simid'],
-                                                             timestepid=ts.previous.extension)
+                                                             timestepid=ts.previous.escaped_extension)
 
     if ts.next is not None:
         next = ts.next.extension, request.route_url('timestep_view', simid=request.matchdict['simid'],
-                                                             timestepid=ts.next.extension)
+                                                             timestepid=ts.next.escaped_extension)
 
 
     return {'timestep': ts.extension,

@@ -145,8 +145,8 @@ class PropertyWriter(GenericTangosTool):
             timesteps = timesteps[::-1]
 
         if self.options.random:
-            random.seed(0)
-            random.shuffle(timesteps)
+            # NB don't seed the global generator, as it is also used to choose unique filenames in _commit_results
+            random.Random(0).shuffle(timesteps)
 
         self._timesteps_to_process = timesteps
 

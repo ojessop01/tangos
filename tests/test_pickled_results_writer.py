@@ -68,6 +68,18 @@ def test_pickle_results_respects_custom_path(fresh_database, tmp_path):
     assert glob.glob(os.path.join(custom_dir, "*.pickle")) == []
 
 
+def test_pickled_results_from_random_runs_do_not_collide(fresh_database, tangos_results_dir):
+    run_writer_with_args("dummy_property", "--random", "--pickle-results")
+    files_from_first_run = glob.glob(os.path.join(tangos_results_dir, "*.pickle"))
+    run_writer_with_args("another_dummy_property", "--random", "--pickle-results")
+    files = sorted(glob.glob(os.path.join(tangos_results_dir, "*.pickle")))
+    assert len(files) == 2*len(files_from_first_run)
+
+    _commit_pickled_results(files)
+
+    _assert_properties_as_expected()
+    assert db.get_halo("dummy_sim_1/step.1/1")['another_dummy_property'] == 2.0
+
 def test_no_files_deleted_if_a_commit_fails(fresh_database, tangos_results_dir):
     run_writer_with_args("dummy_property", "--pickle-results")
     files = sorted(glob.glob(os.path.join(tangos_results_dir, "*.pickle")))

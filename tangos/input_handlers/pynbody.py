@@ -185,7 +185,9 @@ class PynbodyInputHandler(finding.PatternBasedFileDiscovery, HandlerBase):
             return timestep[indices]
         elif mode=='partial':
             indices = self._get_indices_for_snapshot(timestep, track_data)
-            return pynbody.load(timestep.filename, take=indices)
+            f = pynbody.load(timestep.filename, take=indices)
+            f.physical_units()
+            return f
         elif mode=='server':
             return timestep.get_view(
                 ps.snapshot_queue.TrackingSpecification(track_data.id, track_data)

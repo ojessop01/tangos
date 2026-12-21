@@ -123,6 +123,15 @@ def test_partial_load_tracker_halo():
     assert len(pynbody_h)==4
     assert pynbody_h.ancestor is pynbody_h
 
+def test_partial_load_tracker_halo_units():
+    add_test_simulation_to_db()
+    tracker = db.get_halo("test_tipsy/tiny.000640/tracker_1")
+    full_load = tracker.load()
+    partial_load = tracker.load(mode='partial')
+    for array_name in 'pos', 'mass':
+        assert partial_load[array_name].units == full_load[array_name].units
+        npt.assert_allclose(partial_load[array_name], full_load[array_name], rtol=1e-5)
+
 def test_load_persistence():
     add_test_simulation_to_db()
     f = db.get_timestep("test_tipsy/tiny.000640").load()

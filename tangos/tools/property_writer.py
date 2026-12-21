@@ -478,11 +478,14 @@ class PropertyWriter(GenericTangosTool):
         if self._current_object_id==db_object.id:
             return
 
-        self._current_object_id=db_object.id
+        self._current_object_id = None
         self._current_object = None
 
         if self._should_load_particles():
             self._current_object  = db_object.load(mode=self.options.load_mode)
+
+        # NB if loading raised an exception, this is not reached and so any further calculation will try again
+        self._current_object_id=db_object.id
 
         if self.options.load_mode is not None:
             self._run_preloop(self._current_object, db_object.timestep,

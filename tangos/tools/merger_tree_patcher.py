@@ -174,7 +174,9 @@ class MergerTreePatcher(GenericTangosTool):
             dbid, candidate_positions, *candidate_values = self._get_candidate_id_position_values(ts_candidate)
 
             offsets = [cv-sv for sv, cv in zip(source_values, candidate_values)]
-            rel_offsets = [(o/sv)**2 for o, sv in zip(offsets, source_values)]
+            with np.errstate(divide='ignore', invalid='ignore'):
+                # NB a value can be zero (e.g. for a halo without stars), but should still match another zero
+                rel_offsets = [np.where(o==0, 0.0, o/sv)**2 for o, sv in zip(offsets, source_values)]
             rel_offsets = np.sqrt(sum(rel_offsets))
 
             pos_offset = np.linalg.norm(source_position - candidate_positions, axis=1)

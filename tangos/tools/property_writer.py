@@ -263,14 +263,16 @@ class PropertyWriter(GenericTangosTool):
                                                        if include_i]
 
 
-    def _attach_track_data_to_trackers(self):
+    def _attach_track_data_to_trackers(self, db_timestep):
         track_objects = []
         track_ids = []
         for dbo in self._objects_this_timestep:
             if isinstance(dbo, core.halo.Tracker):
                 track_objects.append(dbo)
                 track_ids.append(dbo.halo_number)
+        # NB tracker numbers are only unique within a simulation
         all_track_data : list[core.tracking.TrackData] = core.get_default_session().query(core.tracking.TrackData).filter(
+            core.tracking.TrackData.simulation_id == db_timestep.simulation_id,
             core.tracking.TrackData.halo_number.in_(track_ids)).all()
         track_id_to_trackdata = {trackdata.halo_number: trackdata for trackdata in all_track_data}
         for t in all_track_data:
@@ -664,7 +666,7 @@ class PropertyWriter(GenericTangosTool):
                 self._build_object_list(db_timestep)
                 self._build_existing_properties()
                 self._filter_object_list()
-                self._attach_track_data_to_trackers()
+                self._attach_track_data_to_trackers(db_timestep)
                 core.get_default_session().expunge_all()
                 self._make_transient(self._objects_this_timestep)
                 logger.debug("End object list query")

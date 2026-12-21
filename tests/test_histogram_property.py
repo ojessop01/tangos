@@ -145,6 +145,29 @@ def test_reconstruction_optimized():
     assert "select haloproperties" not in track
 
 
+def test_summed_reconstruction_with_different_lengths():
+    """The histograms stored at one timestep can differ in length, e.g. if a black hole has only just formed"""
+    generator = tangos.testing.simulation_generator.SimulationGeneratorForTests("sim_different_lengths")
+    ts1 = generator.add_timestep()
+    ts1_h1, ts1_h2 = generator.add_objects_to_timestep(2)
+    ts2 = generator.add_timestep()
+    ts2_h1, = generator.add_objects_to_timestep(1)
+    generator.link_last_halos_using_mapping({1:1, 2:1})
+
+    dumhistprop = DummyHistogramProperty(generator.sim)
+    end_1, end_2 = (dumhistprop.bin_index(ts.time_gyr) for ts in (ts1, ts2))
+
+    # the histogram stored at ts2 overlaps with all of the short one and part of the long one stored at ts1
+    ts1_h1['dummy_histogram'] = np.ones(5)
+    ts1_h2['dummy_histogram'] = np.ones(20)
+    ts2_h1['dummy_histogram'] = np.ones(end_2 - end_1 + 15)
+
+    expected = np.zeros(end_2)
+    expected[end_1-20:] = 1.0
+    expected[end_1-5:end_1] = 2.0
+
+    npt.assert_almost_equal(ts2_h1.calculate("reassemble(dummy_histogram, 'sum')"), expected)
+
 def test_live_calculation_summed_reconstruction():
     ts2_h1 = db.get_halo("sim/ts2/1")
     reconstructed = ts2_h1.get_objects("dummy_histogram")[0].get_data_with_reassembly_options('sum')

@@ -167,7 +167,7 @@ class EagleLikeInputHandler(PynbodyInputHandler):
                 else:
                     props = {'parent': proxy_object.IncompleteProxyObjectFromFinderId(parents[row[0]],'group'),
                              'original_subgroup_number': original[row[0]]}
-                yield [i]+[props.get(n, None) for n in property_names]
+                yield [i, i]+[props.get(n, None) for n in property_names]
         else:
             # must be group
             num_parents = self._second_largest(parents)
@@ -178,4 +178,4 @@ class EagleLikeInputHandler(PynbodyInputHandler):
                     props = {}
                 else:
                     props = {'child': children_proxies}
-                yield [i]+[props.get(n, None) for n in property_names]
+                yield [i, i]+[props.get(n, None) for n in property_names]

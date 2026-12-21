@@ -1,5 +1,3 @@
-import functools
-
 import numpy as np
 
 from .. import BuiltinFunction, FixedNumericInput
@@ -7,10 +5,13 @@ from .. import BuiltinFunction, FixedNumericInput
 
 @BuiltinFunction.register
 def abs(halos, vals):
-    if not hasattr(vals[0], '__len__'):    # Avoid norm failing if abs is called on a single number (issue 110)
-        return arithmetic_unary_op(vals, np.abs)
+    return arithmetic_unary_op(vals, _abs_or_norm)
+
+def _abs_or_norm(val):
+    if val.ndim==0:    # Avoid norm failing if abs is called on a single number (issue 110)
+        return np.abs(val)
     else:
-        return arithmetic_unary_op(vals, functools.partial(np.linalg.norm, axis=-1))
+        return np.linalg.norm(val, axis=-1)
 
 @BuiltinFunction.register
 def sqrt(halos, vals):

@@ -131,6 +131,12 @@ def test_abs_scalar_function():
     assert np.allclose(halo.calculate("abs(dummy_property_3)"), - halo.calculate("dummy_property_3"))
     assert np.allclose(halo.calculate("abs(dummy_property_3)"), 2.5)
 
+def test_abs_array_function_with_missing_data():
+    # halo 1 doesn't have this property, but that mustn't affect the result for halo 2
+    tangos.get_halo("sim/ts1/2")["dummy_vector"] = np.array([3.0, 4.0, 0.0])
+    result, = tangos.get_timestep("sim/ts1").calculate_all("abs(dummy_vector)")
+    assert np.allclose(result, [5.0])
+
 def test_nested_abs_at_function():
     halo = tangos.get_halo("sim/ts1/1")
     # n.b. for J_dm_enc

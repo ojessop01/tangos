@@ -1,3 +1,5 @@
+import sys
+
 import numpy as np
 import pytest
 from pytest import raises as assert_raises
@@ -119,6 +121,14 @@ def test_at_function():
 def test_custom_at_function():
     halo = tangos.get_halo("sim/ts1/1")
     assert np.allclose(halo.calculate("at(3.0,property_with_custom_interpolator())"), 3.0)
+
+@pytest.mark.parametrize("nested", ["(!has_link(earlier(1))) & (NDM()>100)", "sqrt(sqrt(sqrt(abs(dummy_property_3))))",
+                                    "("*10 + "dummy_property_3" + ")"*10])
+def test_parse_nested_expression(nested):
+    recursion_limit = sys.getrecursionlimit()
+    calculation = lc.parser.parse_property_name(nested)
+    assert str(lc.parser.parse_property_name(str(calculation))) == str(calculation)
+    assert sys.getrecursionlimit() == recursion_limit
 
 def test_abs_array_function():
     halo = tangos.get_halo("sim/ts1/1")

@@ -39,6 +39,10 @@ def setup_module():
     ts1_h4['testval2'] = 30.0
     ts1_h5['testval2'] = 40.0
 
+    # as testvalpartial, but missing for the first rather than the last targets of testlink
+    ts1_h4['testvalpartial2'] = 2.0
+    ts1_h5['testvalpartial2'] = 1.0
+
     generator.add_timestep()
     ts2_h1, ts2_h2, ts2_h3 = generator.add_objects_to_timestep(3)
     ts2_h1['testval'] = 2.0
@@ -89,6 +93,12 @@ def test_link_returned_halo_is_valid():
 def test_link_missing_data():
     assert db.get_halo("sim/ts1/1").calculate('link(testlink,testvalpartial,"max")').halo_number == 3
     assert db.get_halo("sim/ts1/1").calculate('link(testlink,testval,"max",testvalpartial>1.0)').halo_number == 3
+
+def test_link_missing_data_for_first_target():
+    halo = db.get_halo("sim/ts1/1")
+    assert halo.calculate('link(testlink,testvalpartial2,"max")').halo_number == 4
+    assert halo.calculate('link(testlink,testvalpartial2,"min")').halo_number == 5
+    assert halo.calculate('link(testlink,testvalpartial2,"max",testval2>30)').halo_number == 5
 
 def test_link_can_be_used_within_calculation():
     assert db.get_halo("sim/ts1/1").calculate('link(testlink).testval2') == 10.0

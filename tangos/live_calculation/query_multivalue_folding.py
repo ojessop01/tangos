@@ -41,14 +41,12 @@ class QueryMultivalueFolding:
             truth_slice = np.full(len(determiner_slice),True).astype(np.bool_)
             for cc in self.constraints_columns:
                 constraint = results_slice[cc]
-                constraint = mask.mask(constraint)
                 constraint = constraint.astype(np.bool_)
                 truth_slice[(constraint == False)|(constraint == None)] = False
 
             if len(determiner_slice)!=0 and True in truth_slice:
-                mask.mark_false_as_masked(truth_slice)
-                determiner_slice = mask.mask(determiner_slice)
-                results_slice = mask.mask(results_slice.T).T
+                determiner_slice = determiner_slice[truth_slice]
+                results_slice = results_slice[:, truth_slice]
                 if self.determiner_mode=='max':
                     select_index = determiner_slice.argmax()
                 else:

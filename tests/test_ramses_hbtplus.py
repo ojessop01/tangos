@@ -294,6 +294,39 @@ def test_import_properties():
     assert ts2.halos[0]['child'] == ts2.halos[1]
     assert ts2.halos[1]['parent'] == ts2.halos[0]
 
+def test_hbt_length_unit_is_a_simulation_property():
+    assert db.get_simulation(sim_name)['hbt_length_in_mpch'] == 1.0
+
+def test_shrink_center_from_hbt_for_hbt_handler():
+    from tangos.properties import providing_class
+    from tangos.properties.pynbody.centring import HBTPlusCentreAndRadius
+    assert providing_class("shrink_center", pynbody_outputs.RamsesHBTPlusInputHandler) is HBTPlusCentreAndRadius
+    # other handlers keep the shrinking sphere (CentreAndRadius, unless another test module overrides it)
+    assert not issubclass(providing_class("shrink_center", pynbody_outputs.PynbodyInputHandler),
+                          HBTPlusCentreAndRadius)
+    assert HBTPlusCentreAndRadius(None).requires_property() == ["ComovingMostBoundPosition"]
+
+def test_write_shrink_center_from_hbt():
+    from tangos.tools import property_writer
+    importer = property_importer.PropertyImporter()
+    importer.parse_command_line(["ComovingMostBoundPosition", "--for", sim_name])
+    with log.LogCapturer():
+        importer.run_calculation_loop()
+
+    writer = property_writer.PropertyWriter()
+    writer.parse_command_line(["shrink_center", "--for", sim_name,
+                               "--timesteps-matching", "%output_00001"])
+    with log.LogCapturer():
+        writer.run_calculation_loop()
+
+    # the centre is the most-bound position (16.9 comoving Mpc/h), in the physical kpc of the snapshot
+    ts1 = db.get_timestep(sim_name + "/output_00001")
+    f = handler.load_timestep("output_00001")
+    expected = 16.9e3 * float(f.properties['a']) / float(f.properties['h'])
+    for halo in ts1.halos:
+        npt.assert_allclose(halo['shrink_center'], [expected] * 3, rtol=1e-6)
+        assert 0 < halo['max_radius'] < 0.2 * float(f.properties['boxsize'].in_units('kpc', **f.conversion_context()))
+
 def test_available_property_names():
     names = handler.available_object_property_names_for_timestep("output_00001", "halo")
     assert "Mbound" in names and "TrackId" in names

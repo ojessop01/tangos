@@ -17,6 +17,7 @@ from tangos.core import (
     SimulationObjectBase,
     SimulationProperty,
     TimeStep,
+    TrackData,
 )
 
 from . import GenericTangosTool
@@ -86,7 +87,7 @@ def _db_import_export(target_session, from_session, exclusion_information = None
     from_connection = from_session.connection()
 
     copy_classes = [Creator, Simulation, TimeStep, SimulationObjectBase, DictionaryItem, SimulationProperty,
-                    HaloLink, HaloProperty]
+                    HaloLink, HaloProperty, TrackData]
 
     print("Dropping foreign key constraints...")
     _drop_foreign_keys(target_session)

@@ -215,6 +215,37 @@ def test_no_duplication(fresh_database):
 
 
 
+class DummyPropertyWithVersion(properties.PropertyCalculation):
+    names = "dummy_property_with_version"
+    version = 1
+
+    def calculate(self, data, entry):
+        return self.version
+
+class DummyPropertyRequiringVersion(properties.PropertyCalculation):
+    names = "dummy_property_requiring_version"
+
+    def requires_property(self):
+        return ["dummy_property_with_version"]
+
+    def calculate(self, data, entry):
+        return entry["dummy_property_with_version"]
+
+def test_latest_value_used_after_force(fresh_database, monkeypatch):
+    """--force leaves the old value in the database, but it should be superseded by the new one"""
+    run_writer_with_args("dummy_property_with_version")
+    monkeypatch.setattr(DummyPropertyWithVersion, "version", 2)
+    run_writer_with_args("dummy_property_with_version", "--force")
+
+    assert db.get_halo("dummy_sim_1/step.1/1").calculate("dummy_property_with_version") == 2
+    values, = db.get_timestep("dummy_sim_1/step.1").calculate_all("dummy_property_with_version")
+    npt.assert_equal(values, 2)
+
+    # calculations which depend on the property should also receive the new value
+    run_writer_with_args("dummy_property_requiring_version")
+    values, = db.get_timestep("dummy_sim_1/step.1").calculate_all("dummy_property_requiring_version")
+    npt.assert_equal(values, 2)
+
 class DummyLink(DummyProperty):
     names = "dummy_link"
 

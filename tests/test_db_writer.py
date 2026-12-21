@@ -101,6 +101,18 @@ class DummyPropertyAccessingSimulationProperty(properties.PropertyCalculation):
         return 1,
 
 
+class DummyPropertyRequiringImportedProperty(properties.PropertyCalculation):
+    """Requires a property that no calculation provides, as for properties imported from a halo catalogue"""
+    names = "dummy_property_requiring_imported",
+    requires_particle_data = True
+
+    def requires_property(self):
+        return ["dummy_imported_property"]
+
+    def calculate(self, data, entry):
+        return 2 * entry["dummy_imported_property"],
+
+
 def run_writer_with_args(*args, parallel=False, allow_resume=False):
     writer = property_writer.PropertyWriter()
     if allow_resume:
@@ -249,6 +261,19 @@ def test_link_dependency(fresh_database):
     assert db.get_default_session().query(db.core.HaloProperty).count() == 15
 
     assert db.get_halo("dummy_sim_1/step.2/1")['dummy_property_requiring_link'] == 1
+
+def test_with_prerequisites_skips_imported_property(fresh_database):
+    # dummy_imported_property has no calculation; --with-prerequisites must not try to add one
+    run_writer_with_args("dummy_property_requiring_imported", "--with-prerequisites")
+    assert db.get_default_session().query(db.core.HaloProperty).count() == 0
+
+    db.get_halo("dummy_sim_1/step.1/1")["dummy_imported_property"] = 21.0
+    db.get_default_session().commit()
+    run_writer_with_args("dummy_property_requiring_imported", "--with-prerequisites")
+    assert db.get_halo("dummy_sim_1/step.1/1")["dummy_property_requiring_imported"] == 42.0
+    # objects without the imported property are skipped, as for any missing prerequisite
+    with pytest.raises(KeyError):
+        db.get_halo("dummy_sim_1/step.1/2")["dummy_property_requiring_imported"]
 
 def test_writer_sees_raw_properties(fresh_database):
     # regression test for issue #121

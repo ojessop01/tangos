@@ -75,6 +75,16 @@ def test_timestep_page():
     assert response.status_int==200
     assert "table" in response
 
+def test_timestep_page_links_with_slash():
+    creator = tangos.testing.simulation_generator.SimulationGeneratorForTests("sim_with_subfolders")
+    for i in range(1,4):
+        creator.add_timestep().extension = f"folder{i}/ts{i}"
+    tangos.get_default_session().commit()
+
+    response = app.get("/sim_with_subfolders/folder2%25ts2")
+    assert "Timestep: folder1/ts1" in response.click("folder1/ts1")
+    assert "Timestep: folder3/ts3" in response.click("folder3/ts3")
+
 def test_halo_page():
     response = app.get("/sim/ts1/halo_1")
     assert response.status_int == 200

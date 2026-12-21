@@ -4,6 +4,7 @@ import functools
 import numpy as np
 
 from .. import LivePropertyCalculation
+from ...input_handlers import pynbody as pynbody_handler_module
 from . import PynbodyPropertyCalculation
 from .spherical_region import SphericalRegionPropertyCalculation
 
@@ -46,6 +47,42 @@ class CentreAndRadius(PynbodyPropertyCalculation):
             # N.B. not using halo['r'] which could end up calculating r across entire simulation, needlessly
 
         return center.view(np.ndarray), rmax
+
+
+class HBTPlusCentreAndRadius(CentreAndRadius):
+    """Centre and maximum radius of HBT+ subhalos, taking the centre to be HBT+'s most-bound particle
+
+    HBT+ ranks the bound particles of each subhalo by their binding energy in the subhalo's own potential, and
+    tracks the subhalo through time by its most-bound particles. Its most-bound particle is therefore the centre of
+    the object that tangos links by TrackId. The shrinking sphere instead converges on the densest point it meets,
+    which in a lopsided or merging subhalo can be a neighbouring clump or satellite, so that everything measured
+    around shrink_center (r200c, M200c, ...) then describes the wrong object.
+
+    The name shrink_center is kept so that every property that requires it uses this centre. The maximum radius is
+    measured from the particles, as for other handlers."""
+    names = "shrink_center", "max_radius"
+    works_with_handler = pynbody_handler_module.RamsesHBTPlusInputHandler
+
+    def requires_property(self):
+        return ["ComovingMostBoundPosition"]
+
+    def calculate(self, halo, existing_properties):
+        import pynbody
+        particle_data = halo.dm
+        if len(particle_data) == 0:
+            raise RuntimeError("No particle of this type are available for centering")
+
+        # HBT+ positions are comoving, in units of LengthInMpch Mpc/h (stored at 'tangos add')
+        length_unit = pynbody.units.Unit("%r Mpc a h^-1" % self.get_simulation_property("hbt_length_in_mpch", 1.0))
+        center = pynbody.array.SimArray(np.asarray(existing_properties['ComovingMostBoundPosition'], dtype=float),
+                                        length_unit)
+        center = np.asarray(center.in_units(particle_data['pos'].units, **particle_data.conversion_context()))
+
+        with _recenter(particle_data, center):
+            rmax = pynbody.derived.r(particle_data).max()
+            # N.B. not using halo['r'] which could end up calculating r across entire simulation, needlessly
+
+        return center, rmax
 
 
 class CentreAndRadiusStars(CentreAndRadius, SphericalRegionPropertyCalculation):

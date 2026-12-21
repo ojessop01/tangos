@@ -151,9 +151,10 @@ class BHGal(LivePropertyCalculation):
             return None
 
         if type(halo[self._bhtype]) is list:
-            chp = [bh[self._choicep] for bh in halo[self._bhtype] if self._choicep in bh]
-            if len(chp) == 0:
+            candidates = [bh for bh in halo[self._bhtype] if self._choicep in bh]
+            if len(candidates) == 0:
                 return None
+            chp = [bh[self._choicep] for bh in candidates]
             target = None
             if self._maxmin == 'min':
                 target = np.argmin(chp)
@@ -161,7 +162,7 @@ class BHGal(LivePropertyCalculation):
                 target = np.argmax(chp)
             if target is None:
                 return None
-            return halo[self._bhtype][target]
+            return candidates[target]
         else:
             return halo[self._bhtype]
 

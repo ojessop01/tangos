@@ -27,7 +27,7 @@ def pack_args(for_function):
 
 pp.ParserElement.enable_packrat()
 
-numerical_value = pp.Regex(r'-?\d+(\.\d*)?([eE]-?\d+)?').set_parse_action(pack_args(FixedNumericInput))
+numerical_value = pp.Regex(r'-?\d+(\.\d*)?([eE][+-]?\d+)?').set_parse_action(pack_args(FixedNumericInput))
 
 # n.b. IN_OPS and UNARY_OPS are defined alongside the Calculation classes, which need
 # them to write calculations back out in operator form

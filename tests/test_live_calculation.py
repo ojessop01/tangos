@@ -125,6 +125,13 @@ def test_abs_array_function():
     assert np.allclose(halo.calculate("abs(dummy_property_2)"), halo.calculate("abs(dummy_property_2 * (-1))"))
     assert np.allclose(halo.calculate("abs(dummy_property_2)"), np.arange(0,100.0)*np.sqrt(3))
 
+@pytest.mark.parametrize("number", ["1e12", "1e+12", "1.00E+12", "1e16", "1.5e-7"])
+def test_parse_exponent(number):
+    calculation = lc.parser.parse_property_name(number)
+    assert calculation.value == float(number)
+    # python includes a + sign when formatting large numbers, which must also be understood
+    assert lc.parser.parse_property_name(str(calculation)).value == float(number)
+
 def test_abs_scalar_function():
     # Test that abs also works on a single scalar (issue 110)
     halo = tangos.get_halo("sim/ts1/1")

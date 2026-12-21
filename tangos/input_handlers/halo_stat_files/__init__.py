@@ -50,7 +50,8 @@ class HaloStatFile:
         with open(self.filename) as f:
             columns = self._read_column_names(f)
 
-        columns+=self._column_translations.keys()
+        # translations may replace a column that is already in the file, in which case don't list it twice
+        columns+=[name for name in self._column_translations if name not in columns]
         return columns
 
     def iter_rows_raw(self, *args):

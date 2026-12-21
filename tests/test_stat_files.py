@@ -83,6 +83,11 @@ def test_mpi_ahf_values():
     npt.assert_almost_equal(mvir,   [5.02432e+11,4.67419e+10, 4.87598e+10, 2.23568e+10  ], decimal=5)
 
 
+def test_all_columns_have_unique_names():
+    for ts in ts1, ts2, ts3:
+        columns = stat.HaloStatFile(ts.filename).all_columns()
+        assert len(set(columns)) == len(columns)
+
 def test_insert_halos():
 
     # insert has already happened in the setup

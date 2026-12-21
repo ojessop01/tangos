@@ -462,6 +462,21 @@ def test_writer_with_trackers(db_with_trackers, load_mode):
     assert db.get_halo("test_tipsy/%640/tracker_2")['check_tracker_property'] == 1
     assert db.get_halo("test_tipsy/%832/tracker_2")['check_tracker_property'] == 1
 
+def test_writer_with_trackers_in_multiple_simulations(db_with_trackers):
+    """Tracker numbers are only unique within a simulation, so another simulation's particles must not be used"""
+    session = db.get_default_session()
+    other_sim = tangos.core.simulation.Simulation("another_sim")
+    session.add(other_sim)
+    other_track_data = tangos.core.tracking.TrackData(other_sim, 2)
+    other_track_data.particles = [40000, 60000, 80000]
+    session.add(other_track_data)
+    session.commit()
+
+    print(run_writer_with_args("check_tracker_property", "--type", "tracker", "--for", "test_tipsy"))
+
+    assert db.get_halo("test_tipsy/%640/tracker_2")['check_tracker_property'] == 1
+    assert db.get_halo("test_tipsy/%832/tracker_2")['check_tracker_property'] == 1
+
 class DummyPropertyWithNoProxies(properties.PropertyCalculation):
     """A property that accesses a timestep, but does not use proxies."""
     names = "dummy_property_with_no_proxies",

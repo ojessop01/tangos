@@ -132,7 +132,7 @@ def _write_hbt_catalogue(sim_dir, output_number, track_id_offset):
                               ("HostHaloId", np.int64), ("Depth", np.int32),
                               ("NestedParentTrackId", np.int64),
                               ("ComovingMostBoundPosition", np.float32, (3,)),
-                              ("VmaxPhysical", np.float32), ("RHalfComoving", np.float32)])
+                              ("VmaxPhysical", np.float32)])
     subhalos = np.zeros(len(these_tracks), dtype=subhalo_dtype)
     particles = np.empty(len(these_tracks), dtype=object)
     nested = np.empty(len(these_tracks), dtype=object)
@@ -145,7 +145,6 @@ def _write_hbt_catalogue(sim_dir, output_number, track_id_offset):
         subhalos[i]["NestedParentTrackId"] = parent_track_id + track_id_offset if parent_track_id != -1 else -1
         subhalos[i]["ComovingMostBoundPosition"] = [16.9, 16.9, 16.9]
         subhalos[i]["VmaxPhysical"] = 10.0 + track_id
-        subhalos[i]["RHalfComoving"] = 2.0
         particles[i] = np.asarray(identities, dtype=np.int64)
         nested[i] = np.array([child + track_id_offset for child, (_, parent) in these_tracks.items()
                               if parent == track_id], dtype=np.int64)
@@ -298,35 +297,36 @@ def test_import_properties():
 def test_hbt_length_unit_is_a_simulation_property():
     assert db.get_simulation(sim_name)['hbt_length_in_mpch'] == 1.0
 
-def test_shrink_center_seeded_by_hbt():
+def test_shrink_center_from_hbt_for_hbt_handler():
     from tangos.properties import providing_class
     from tangos.properties.pynbody.centring import HBTPlusCentreAndRadius
     assert providing_class("shrink_center", pynbody_outputs.RamsesHBTPlusInputHandler) is HBTPlusCentreAndRadius
-    # other handlers keep the unseeded centre (CentreAndRadius, unless another test module overrides it)
+    # other handlers keep the shrinking sphere (CentreAndRadius, unless another test module overrides it)
     assert not issubclass(providing_class("shrink_center", pynbody_outputs.PynbodyInputHandler),
                           HBTPlusCentreAndRadius)
-    assert set(HBTPlusCentreAndRadius(None).requires_property()) == {"ComovingMostBoundPosition", "RHalfComoving"}
+    assert HBTPlusCentreAndRadius(None).requires_property() == ["ComovingMostBoundPosition"]
 
-def test_write_shrink_center_seeded_by_hbt():
+def test_write_shrink_center_from_hbt():
     from tangos.tools import property_writer
     importer = property_importer.PropertyImporter()
-    importer.parse_command_line(["ComovingMostBoundPosition", "RHalfComoving", "--for", sim_name])
+    importer.parse_command_line(["ComovingMostBoundPosition", "--for", sim_name])
     with log.LogCapturer():
         importer.run_calculation_loop()
 
-    # the prerequisites ComovingMostBoundPosition and RHalfComoving are imported, not calculated
+    # the prerequisite ComovingMostBoundPosition is imported, not calculated
     writer = property_writer.PropertyWriter()
     writer.parse_command_line(["shrink_center", "--with-prerequisites", "--for", sim_name,
                                "--timesteps-matching", "%output_00001"])
     with log.LogCapturer():
         writer.run_calculation_loop()
 
-    # the particles fill a cube 0.4-0.6 of the box across, and the most-bound positions are its centre
+    # the centre is the most-bound position (16.9 comoving Mpc/h), in the physical kpc of the snapshot
     ts1 = db.get_timestep(sim_name + "/output_00001")
     f = handler.load_timestep("output_00001")
-    box = float(f.properties['boxsize'].in_units('kpc', **f.conversion_context()))
+    expected = 16.9e3 * float(f.properties['a']) / float(f.properties['h'])
     for halo in ts1.halos:
-        npt.assert_allclose(halo['shrink_center'], [0.5 * box] * 3, atol=0.1 * box)
+        npt.assert_allclose(halo['shrink_center'], [expected] * 3, rtol=1e-6)
+        assert 0 < halo['max_radius'] < 0.2 * float(f.properties['boxsize'].in_units('kpc', **f.conversion_context()))
 
 def test_available_property_names():
     names = handler.available_object_property_names_for_timestep("output_00001", "halo")

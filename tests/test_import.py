@@ -32,6 +32,7 @@ def source_engine_and_session():
         if ts>1:
             creator.link_last_halos()
             creator.link_last_bhs_using_mapping({1:1})
+    _add_track_data(creator.sim, [1, 2, 3])
     engine, session = tangos.core.get_default_engine(), tangos.get_default_session()
     yield engine, session
     session.close()
@@ -47,6 +48,12 @@ def destination_engine_and_session():
     engine.dispose()
 
 
+def _add_track_data(simulation, particles):
+    track_data = tangos.core.tracking.TrackData(simulation)
+    track_data.particles = particles
+    tangos.get_default_session().add(track_data)
+    tangos.get_default_session().commit()
+
 def _populate_existing_simulation():
     creator = tangos.testing.simulation_generator.SimulationGeneratorForTests("sim_existing")
     creator.add_timestep()
@@ -57,6 +64,7 @@ def _populate_existing_simulation():
     creator.add_objects_to_timestep(3)
     creator.add_properties_to_halos(prop=lambda i: i * 2)
     creator.link_last_halos()
+    _add_track_data(creator.sim, [4, 5, 6])
 
 
 def test_import(source_engine_and_session, destination_engine_and_session):
@@ -86,6 +94,15 @@ def test_import(source_engine_and_session, destination_engine_and_session):
 
     assert not differ.failed, "Import process has corrupted existing simulation in database; see log for details"
 
+
+def test_import_track_data(source_engine_and_session, destination_engine_and_session):
+    source_engine, _ = source_engine_and_session
+
+    importer = _get_importer_instance(source_engine)
+    importer.run_calculation_loop()
+
+    assert (tangos.get_simulation("sim").trackers.one().particles == [1, 2, 3]).all()
+    assert (tangos.get_simulation("sim_existing").trackers.one().particles == [4, 5, 6]).all()
 
 def _get_importer_instance(source_engine, *args):
     importer = tangos.tools.db_importer.DBImporter()

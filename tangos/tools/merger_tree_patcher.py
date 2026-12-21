@@ -173,6 +173,9 @@ class MergerTreePatcher(GenericTangosTool):
 
             dbid, candidate_positions, *candidate_values = self._get_candidate_id_position_values(ts_candidate)
 
+            # if there are no candidates, the array of positions doesn't have the right shape
+            candidate_positions = np.reshape(candidate_positions, (-1, 3))
+
             offsets = [cv-sv for sv, cv in zip(source_values, candidate_values)]
             rel_offsets = [(o/sv)**2 for o, sv in zip(offsets, source_values)]
             rel_offsets = np.sqrt(sum(rel_offsets))
@@ -211,7 +214,7 @@ class MergerTreePatcher(GenericTangosTool):
             logger.info("Query for missing links is %s",include_criterion)
             for ts in simulation.timesteps[::-1]:
                 dbids, flag = ts.calculate_all("dbid()", include_criterion)
-                dbids = dbids[flag]
+                dbids = dbids[flag.astype(bool)] # the type is undefined if the timestep is empty
                 logger.info(f"Timestep {ts} has {len(dbids)} broken links to consider")
                 for dbid in dbids:
                     obj = query.get_halo(dbid)

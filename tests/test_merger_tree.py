@@ -1,3 +1,5 @@
+import sys
+
 import numpy as np
 import numpy.testing as npt
 from pytest import raises as assert_raises
@@ -11,6 +13,7 @@ import tangos.core.timestep
 import tangos.testing as testing
 import tangos.testing.simulation_generator
 from tangos.relation_finding import tree
+from tangos.tools import merger_tree_patcher
 
 
 def setup_module():
@@ -392,6 +395,26 @@ def test_tree_of_black_holes():
     assert [[str(obj.path) for obj in branch] for branch in mt.walk_branches()] == \
            [["sim_bh/ts3/BH_3", "sim_bh/ts2/BH_3", "sim_bh/ts1/BH_3"],
             ["sim_bh/ts2/BH_3", "sim_bh/ts1/BH_4"]]
+
+def test_patch_tree_across_empty_timestep():
+    generator = tangos.testing.simulation_generator.SimulationGeneratorForTests("sim_patch_empty")
+    for num_halos in 1, 0, 1:
+        generator.add_timestep()
+        for halo in generator.add_objects_to_timestep(num_halos):
+            halo.NStar = 100
+            halo["shrink_center"] = np.zeros(3)
+    tangos.get_default_session().commit()
+
+    patcher = merger_tree_patcher.MergerTreePatcher()
+    patcher.parse_command_line(["--for", "sim_patch_empty"])
+    recursion_limit = sys.getrecursionlimit()
+    try:
+        sys.setrecursionlimit(5000) # the default filter is too deeply nested to be parsed with the default limit
+        patcher.run_calculation_loop()
+    finally:
+        sys.setrecursionlimit(recursion_limit)
+    testing.assert_halolists_equal([tangos.get_halo("sim_patch_empty/ts3/1").calculate("earlier(2)")],
+                                   ["sim_patch_empty/ts1/1"])
 
 def test_timeout_truncates_tree():
     mt = tree.MergerTree(tangos.get_halo("sim/ts6/1"))

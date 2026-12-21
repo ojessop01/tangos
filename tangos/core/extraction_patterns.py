@@ -58,6 +58,9 @@ class HaloPropertyGetter:
             if x.name_id == property_id:
                 return_vals.append(x)
 
+        # most recent first, for consistency with get_from_session
+        return_vals.sort(key=lambda x: x.id, reverse=True)
+
         return self.postprocess_data_objects(return_vals)
 
 

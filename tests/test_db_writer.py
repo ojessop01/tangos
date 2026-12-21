@@ -186,6 +186,16 @@ def test_exception_reporting(fresh_database, parallel):
     assert 'dummy_property_with_exception' not in list(db.get_halo("dummy_sim_1/step.1/1").keys())
 
 
+def test_loading_error_applies_to_all_calculations(fresh_database, monkeypatch):
+    """If the data for an object can't be loaded, no calculation should be attempted for it"""
+    def load_object(self, *args, **kwargs):
+        raise OSError("Test of loading failure")
+    monkeypatch.setattr(output_testing.TestInputHandler, "load_object", load_object)
+
+    log = run_writer_with_args("dummy_property", "another_dummy_property")
+    assert "Errored during load: 30 property calculations" in log
+    assert "Errored: 0 property calculations" in log
+
 class DummyRegionProperty(properties.PropertyCalculation):
     names = "dummy_region_property",
 

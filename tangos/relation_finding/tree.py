@@ -247,10 +247,9 @@ class MergerTree:
         NDM = [link.halo_to.NDM for link in links]
         max_NDM = max(NDM)
 
-        if len(links) > self._max_nobjects:
-            NDM_cut = sorted(NDM)[-self._max_nobjects]
-        else:
-            NDM_cut = None
+        # NB where objects have equal NDM, those earliest in the list are taken to be the largest
+        links_by_NDM = sorted(links, key=lambda link: link.halo_to.NDM, reverse=True)
+        largest_ids = {link.halo_to_id for link in links_by_NDM[:self._max_nobjects]}
 
         max_weight_from = {}
         for link in links:
@@ -262,8 +261,7 @@ class MergerTree:
             include = link.weight > max_weight_from[link.halo_from_id] * self._min_fractional_weight
             include = include and ((link.halo_to.NDM > self._min_fractional_NDM * max_NDM)
                                    or (link.halo_to.NDM == 0))
-            if NDM_cut is not None:
-                include = include and (link.halo_to.NDM > NDM_cut)
+            include = include and (link.halo_to_id in largest_ids)
 
             if link.halo_to_id in must_include:
                 include = True # override the normal criteria

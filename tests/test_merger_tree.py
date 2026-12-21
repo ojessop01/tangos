@@ -413,6 +413,24 @@ def test_thinning_parameters_can_be_passed_explicitly():
     mt = tree.MergerTree(tangos.get_halo("sim/ts6/1"), min_fractional_NDM=0.2)
     assert mt.summarise() == "1(1(1(1(1(1),2(2))),6))"
 
+def test_max_nobjects():
+    mt = tree.MergerTree(tangos.get_halo("sim/ts6/1"), max_nobjects=1)
+    assert mt.summarise() == "1(1(1(1(1(1)))))"
+
+    mt = tree.MergerTree(tangos.get_halo("sim/ts6/1"), max_nobjects=2)
+    assert mt.summarise() == "1(1(1(1(1(1),2(2))),6(6)))"
+
+def test_max_nobjects_with_equal_NDM():
+    generator = tangos.testing.simulation_generator.SimulationGeneratorForTests("sim_equal_NDM")
+    generator.add_timestep()
+    generator.add_objects_to_timestep(4, NDM=[100, 100, 100, 100])
+    generator.add_timestep()
+    generator.add_objects_to_timestep(1)
+    generator.link_last_halos_using_mapping({1:1, 2:1, 3:1, 4:1}, adjust_masses=False)
+
+    mt = tree.MergerTree(tangos.get_halo("sim_equal_NDM/ts2/1"), max_nobjects=3)
+    assert len(mt.progenitors(mt.base_object)) == 3
+
 def test_construct_is_idempotent():
     mt = tree.MergerTree(tangos.get_halo("sim/ts6/1"))
     mt.construct()

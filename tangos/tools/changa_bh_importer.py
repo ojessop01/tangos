@@ -180,13 +180,15 @@ class ChangaBHImporter(GenericTangosTool):
         return track
 
     def _get_bh_halo_assignments(self, pynbody_snapshot):
+        import pynbody
+
         pynbody_halos = pynbody_snapshot.halos()
         pynbody_halos.load_all()
 
         if 'bh' in pynbody_snapshot.families():
-            bh_cen_halos = pynbody_halos.get_group_array(family='bh')
+            bh_cen_halos = pynbody_halos.get_group_array(family=pynbody.family.bh)
         else:
-            bh_cen_halos = pynbody_halos.get_group_array(family='star')
+            bh_cen_halos = pynbody_halos.get_group_array(family=pynbody.family.star)
             bh_cen_halos = bh_cen_halos[pynbody_snapshot.st['tform']<0]
 
         if 'hostHalo' in pynbody_halos.get_dummy_halo(0).properties:
@@ -212,13 +214,14 @@ class ChangaBHImporter(GenericTangosTool):
                 # but if the parent is -1, record  the original halo number
                 bh_halos = [bh_halos_new[i] if bh_halos_new[i] != -1 else bh_halos[i] for i in range(len(bh_halos))]
 
+            bh_halos = np.asarray(bh_halos)
         else:
             bh_halos = None
 
         with check_deleted(pynbody_halos):
             del pynbody_halos
 
-        return bh_cen_halos, np.asarray(bh_halos)
+        return bh_cen_halos, bh_halos
 
     def _import_black_holes(self):
         for timestep in parallel_tasks.distributed(self._get_timesteps()):

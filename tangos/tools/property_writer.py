@@ -716,8 +716,14 @@ class PropertyWriter(GenericTangosTool):
                 will_calculate+=inst.names
             requirements+=inst.requires_property()
 
+        handler_class = type(db_timestep.simulation.get_output_handler())
         for r in requirements:
             if r not in will_calculate:
+                if properties.providing_class(r, handler_class, silent_fail=True) is None:
+                    # e.g. a property imported from a halo catalogue; objects without it are skipped as usual
+                    self._log_once_per_timestep("Prerequisite %r cannot be calculated, so it must already be in "
+                                                "the database", r)
+                    continue
                 new_instance = properties.instantiate_class(db_timestep.simulation, r)
                 self._log_once_per_timestep("Missing prerequisites - added class %r", type(new_instance))
                 self._log_once_per_timestep("                        providing properties %r", new_instance.names)

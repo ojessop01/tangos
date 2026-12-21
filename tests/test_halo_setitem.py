@@ -36,6 +36,13 @@ def test_update_item():
     db.core.get_default_session().commit()
     assert tangos.get_halo("sim/ts1/1")['item_for_update'] == 96
 
+def test_replace_multiple_links():
+    halo_1, halo_2, halo_3 = tangos.get_timestep("sim/ts2").halos.all()
+    halo_1['link_for_update'] = [halo_1, halo_2]
+    tangos.testing.assert_halolists_equal(halo_1['link_for_update'], [halo_1, halo_2])
+    halo_1['link_for_update'] = halo_3
+    assert halo_1['link_for_update'] == halo_3
+
 def test_set_large_item():
     "Test inserting arrays with size up to a few MiB"
     for length in [2**i for i in range(8, 20)]:

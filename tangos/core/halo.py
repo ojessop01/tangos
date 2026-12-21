@@ -260,7 +260,7 @@ class SimulationObjectBase(Base):
 
     def __setitem__(self, key, obj):
         if isinstance(obj, SimulationObjectBase):
-            self._setitem_one_halo(key, obj)
+            self._setitem_multiple_halos(key, [obj])
         elif hasattr(obj, '__len__') and all([isinstance(x,SimulationObjectBase) for x in obj]):
             self._setitem_multiple_halos(key, obj)
         else:
@@ -280,20 +280,6 @@ class SimulationObjectBase(Base):
             X = HaloProperty(self, key, obj)
             X.creator = creator.get_creator(session)
             session.add(X)
-        session.commit()
-
-    def _setitem_one_halo(self, key, obj):
-        from . import HaloLink, Session
-        session = Session.object_session(self)
-        key = get_or_create_dictionary_item(session, key)
-        X = self.links.filter_by(halo_from_id=self.id, relation_id=key.id).first()
-        if X is None:
-            X = HaloLink(self, obj, key)
-            X.creator = creator.get_creator(session)
-            session.add(X)
-        else:
-            X.halo_to = obj
-            X.creator = creator.get_creator(session)
         session.commit()
 
     def _setitem_multiple_halos(self, key, obj):

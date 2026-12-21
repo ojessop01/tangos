@@ -349,10 +349,11 @@ class TimeChunkedProperty(PropertyCalculation):
             valid = hist_i == hist_i
             if t_i != previous_time:
                 # new timestep; overwrite what was there previously
-                final[start:end][valid] = hist_i[valid]
-            else:
-                # same timestep, multiple halos; accumulate
-                final[start:end][valid] += hist_i[valid]
+                overwritten = np.zeros(len(final), dtype=bool)
+            # NB halos in the same timestep accumulate, but don't necessarily all cover the same bins
+            final[start:end][valid & ~overwritten[start:end]] = 0
+            final[start:end][valid] += hist_i[valid]
+            overwritten[start:end][valid] = True
             previous_time = t_i
         return final
 

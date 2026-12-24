@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 import tangos
-from tangos import config, input_handlers, log, testing
+from tangos import config, input_handlers, log, parallel_tasks, testing
 from tangos.tools import add_simulation, property_importer
 
 
@@ -55,6 +55,7 @@ def hbtplus_simulation(tmp_path, monkeypatch):
     _write_hbtplus_catalogue(tmp_path / "test_hbtplus" / "SubSnap_010.0.hdf5",
                              track_ids=[100, 101, 102], parent_track_ids=[-1, 100, -1], num_part=[30, 20, 10])
 
+    parallel_tasks.use('null')
     testing.init_blank_db_for_testing()
     adder = add_simulation.SimulationAdderUpdater(
         input_handlers.pynbody.Gadget4HBTPlusInputHandler("test_hbtplus"))

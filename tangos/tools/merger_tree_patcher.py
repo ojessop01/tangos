@@ -105,7 +105,7 @@ class MergerTreePatcher(GenericTangosTool):
                             help="Specify a filter that describes which objects the calculation should be executed for. "
                                  "Multiple filters may be specified, in which case they must all evaluate to true for "
                                  "the object to be included.")
-        parser.add_argument('--relative-match', action='store',  type=str, default=['NStar()','NDM()'],
+        parser.add_argument('--relative-match', action='store', type=str, nargs='+', default=['NStar()','NDM()'],
                             help='Variables to minimise when finding a halo match. If multiple expressions'
                                  'are provided, their relative differences are added in quadrature')
         parser.add_argument('--max-for-match', action='store', type=float, default=0.1,

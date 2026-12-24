@@ -11,6 +11,7 @@ import tangos.core.timestep
 import tangos.testing as testing
 import tangos.testing.simulation_generator
 from tangos.relation_finding import tree
+from tangos.tools import merger_tree_patcher
 
 
 def setup_module():
@@ -422,6 +423,33 @@ def test_construct_is_idempotent():
     mt.construct(force=True)
     assert mt._nodes is not nodes
     assert len(mt) == 12
+
+def test_patch_trees_relative_match_option():
+    patcher = merger_tree_patcher.MergerTreePatcher()
+    patcher.parse_command_line(["--relative-match", "NDM()"])
+    assert patcher.options.relative_match == ["NDM()"]
+    patcher.parse_command_line(["--relative-match", "NDM()", "NGas()"])
+    assert patcher.options.relative_match == ["NDM()", "NGas()"]
+
+def test_patch_trees_relative_match_result():
+    """Only the specified expressions should be used to decide which halo matches"""
+    generator = tangos.testing.simulation_generator.SimulationGeneratorForTests("sim_relative_match")
+    for NGas_values in [10, 100], [100]:
+        generator.add_timestep()
+        for halo, NGas in zip(generator.add_objects_to_timestep(len(NGas_values), NDM=[1000, 950]), NGas_values):
+            halo.NGas = NGas
+            halo["shrink_center"] = np.zeros(3)
+    tangos.get_default_session().commit()
+
+    for relative_match, expected in (["NDM()"], "ts1/1"), (["NDM()", "NGas()"], "ts1/2"):
+        halo = tangos.get_halo("sim_relative_match/ts2/1")
+        patcher = merger_tree_patcher.MergerTreePatcher()
+        patcher.parse_command_line(["--relative-match", *relative_match])
+        matches = []
+        patcher.create_link = lambda source, matched: matches.append(matched)
+        patcher._candidates_cache = {}
+        patcher.fixup(halo)
+        testing.assert_halolists_equal(matches, ["sim_relative_match/"+expected])
 
 def test_str_and_summarise():
     mt = tree.MergerTree(tangos.get_halo("sim/ts6/1"))

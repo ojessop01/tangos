@@ -83,6 +83,11 @@ def test_mpi_ahf_values():
     npt.assert_almost_equal(mvir,   [5.02432e+11,4.67419e+10, 4.87598e+10, 2.23568e+10  ], decimal=5)
 
 
+def test_all_columns_have_unique_names():
+    for ts in ts1, ts2, ts3:
+        columns = stat.HaloStatFile(ts.filename).all_columns()
+        assert len(set(columns)) == len(columns)
+
 def test_insert_halos():
 
     # insert has already happened in the setup
@@ -114,6 +119,28 @@ def test_insert_properties():
     assert ts1.halos[2]['hostHalo']==ts1.halos[0]
     assert ts1.halos[3]['hostHalo']==ts1.halos[0]
     testing.assert_halolists_equal(ts1.halos[0]['childHalo'], [ts1.halos[2], ts1.halos[3]])
+
+def test_insert_all_properties():
+    """If no names are specified, every available property should be imported, but only once"""
+    with testing.blank_db_for_testing(testing_db_name="test_insert_all_properties"):
+        new_session = db.core.get_default_session()
+        new_sim = tangos.core.simulation.Simulation("test_stat_files")
+        new_ts = tangos.core.timestep.TimeStep(new_sim, "pioneer50h128.1536gst1.bwK1.000832")
+        new_ts.time_gyr = 6
+        new_ts.redshift = 2.323
+        new_session.add_all([new_sim, new_ts])
+        new_session.commit()
+
+        add_simulation.SimulationAdderUpdater(new_sim.get_output_handler()).add_objects_to_timestep(new_ts)
+        importer = property_importer.PropertyImporter()
+        importer.parse_command_line("--for test_stat_files".split())
+        importer.run_calculation_loop()
+
+        assert new_ts.halos[2]['n_gas'] == 53939
+        assert new_ts.halos[2]['hostHalo'] == new_ts.halos[0]
+        for h in new_ts.halos:
+            names_except_child = [name for name in h.keys() if name != 'childHalo'] # there can be several children
+            assert len(set(names_except_child)) == len(names_except_child)
 
 def test_default_value():
     class AHFStatFileWithDefaultValues(stat.AHFStatFile):

@@ -3,7 +3,7 @@ import pynbody
 import pytest
 
 import tangos
-from tangos import log, testing
+from tangos import log, parallel_tasks, testing
 from tangos.tools import property_importer
 
 
@@ -22,6 +22,7 @@ def eagle_simulation(monkeypatch):
                                  TangosSubGroupNumber=np.array([2, 3, 4, 5, not_in_subgroup]))
     monkeypatch.setattr(pynbody, "load", lambda filename: eagle_file)
 
+    parallel_tasks.use('null')
     testing.init_blank_db_for_testing()
     session = tangos.get_default_session()
     sim = tangos.core.simulation.Simulation("test_eagle")

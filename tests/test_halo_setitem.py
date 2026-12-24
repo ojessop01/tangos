@@ -42,6 +42,8 @@ def test_replace_multiple_links():
     tangos.testing.assert_halolists_equal(halo_1['link_for_update'], [halo_1, halo_2])
     halo_1['link_for_update'] = halo_3
     assert halo_1['link_for_update'] == halo_3
+    link, = halo_1.get_objects('link_for_update')
+    assert link.creator_id == db.core.creator.get_creator_id() # otherwise 'tangos rollback' would miss it
 
 def test_set_large_item():
     "Test inserting arrays with size up to a few MiB"

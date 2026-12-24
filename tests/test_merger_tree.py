@@ -2,6 +2,7 @@ import sys
 
 import numpy as np
 import numpy.testing as npt
+import pytest
 from pytest import raises as assert_raises
 
 import tangos
@@ -396,25 +397,30 @@ def test_tree_of_black_holes():
            [["sim_bh/ts3/BH_3", "sim_bh/ts2/BH_3", "sim_bh/ts1/BH_3"],
             ["sim_bh/ts2/BH_3", "sim_bh/ts1/BH_4"]]
 
-def test_patch_tree_across_empty_timestep():
-    generator = tangos.testing.simulation_generator.SimulationGeneratorForTests("sim_patch_empty")
-    for num_halos in 1, 0, 1:
+@pytest.mark.parametrize("halo_without_position", [False, True])
+def test_patch_tree_across_timestep_without_candidates(halo_without_position):
+    """Halo 1 is missing in ts2, which either has no halos at all or only one without a known position"""
+    sim_name = f"sim_patch_{halo_without_position}"
+    generator = tangos.testing.simulation_generator.SimulationGeneratorForTests(sim_name)
+    for ts_number in 1, 2, 3:
         generator.add_timestep()
-        for halo in generator.add_objects_to_timestep(num_halos):
+        if ts_number != 2 or halo_without_position:
+            halo, = generator.add_objects_to_timestep(1)
             halo.NStar = 100
-            halo["shrink_center"] = np.zeros(3)
+            if ts_number != 2:
+                halo["shrink_center"] = np.zeros(3)
     tangos.get_default_session().commit()
 
     patcher = merger_tree_patcher.MergerTreePatcher()
-    patcher.parse_command_line(["--for", "sim_patch_empty"])
+    patcher.parse_command_line(["--for", sim_name])
     recursion_limit = sys.getrecursionlimit()
     try:
         sys.setrecursionlimit(5000) # the default filter is too deeply nested to be parsed with the default limit
         patcher.run_calculation_loop()
     finally:
         sys.setrecursionlimit(recursion_limit)
-    testing.assert_halolists_equal([tangos.get_halo("sim_patch_empty/ts3/1").calculate("earlier(2)")],
-                                   ["sim_patch_empty/ts1/1"])
+    testing.assert_halolists_equal([tangos.get_halo(sim_name+"/ts3/1").calculate("earlier(2)")],
+                                   [sim_name+"/ts1/1"])
 
 def test_timeout_truncates_tree():
     mt = tree.MergerTree(tangos.get_halo("sim/ts6/1"))

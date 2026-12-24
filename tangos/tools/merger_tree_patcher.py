@@ -5,6 +5,7 @@ from sqlalchemy import and_, or_, orm
 
 from .. import core, query
 from ..core import get_or_create_dictionary_item
+from ..live_calculation import NoResultsError
 from ..log import logger
 from . import GenericTangosTool
 
@@ -166,8 +167,12 @@ class MergerTreePatcher(GenericTangosTool):
         if ts_candidate is None:
             return
 
-        source_values = [halo.calculate(m) for m in self.options.relative_match]
-        source_position = halo.calculate(self.options.position_variable)
+        try:
+            source_values = [halo.calculate(m) for m in self.options.relative_match]
+            source_position = halo.calculate(self.options.position_variable)
+        except NoResultsError as e:
+            logger.info(f"Unable to look for a match for {halo}: {e}")
+            return
 
         for i in range(self.options.max_timesteps):
 

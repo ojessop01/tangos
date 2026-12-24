@@ -484,6 +484,17 @@ def test_proxies_warning(fresh_database):
     assert db.get_halo("dummy_sim_1/step.1/1")['dummy_property_with_no_proxies'] == 1.0
 
 
+def test_writer_partial_load_with_null_backend(db_with_trackers):
+    """Partial loading should work in serial, including when launched from the command line without --backend"""
+    parallel_tasks.init_backend() # as in parallel_tasks.launch; otherwise there is no backend, rather than a null one
+    try:
+        run_writer_with_args("check_tracker_property", "--type", "tracker", "--load-mode", "partial")
+    finally:
+        parallel_tasks.deinit_backend()
+
+    assert db.get_halo("test_tipsy/%640/tracker_2")['check_tracker_property'] == 1
+    assert db.get_halo("test_tipsy/%832/tracker_2")['check_tracker_property'] == 1
+
 class DummyPropertyAccessingLink(properties.PropertyCalculation):
     """A property that accesses a link, but does not use proxies."""
     names = "dummy_property_accessing_link",

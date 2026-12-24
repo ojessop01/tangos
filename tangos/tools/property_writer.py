@@ -217,7 +217,8 @@ class PropertyWriter(GenericTangosTool):
             self._include = None
 
     def _is_lead_rank(self):
-        return parallel_tasks.backend is None or parallel_tasks.backend.rank()==1 or self.options.load_mode is None
+        # NB when launched from the command line without --backend, there is a 'null' backend, for which the rank is 0
+        return (not parallel_tasks.parallelism_is_active()) or parallel_tasks.backend.rank()==1 or self.options.load_mode is None
 
     def _log_once_per_timestep(self, *args):
         if self._is_lead_rank():

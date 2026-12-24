@@ -120,6 +120,21 @@ def test_insert_properties():
     assert ts1.halos[3]['hostHalo']==ts1.halos[0]
     testing.assert_halolists_equal(ts1.halos[0]['childHalo'], [ts1.halos[2], ts1.halos[3]])
 
+def test_insert_all_properties():
+    """If no names are specified, every available property should be imported, but only once"""
+    for h in ts1.halos:
+        db.get_default_session().delete(h) # remove previous objects so that we can add them afresh
+    adder = add_simulation.SimulationAdderUpdater(sim.get_output_handler())
+    adder.add_objects_to_timestep(ts1)
+    importer = property_importer.PropertyImporter()
+    importer.handler = sim.get_output_handler()
+    importer._import_properties_for_timestep(ts1, [], 'halo')
+    assert ts1.halos[2]['n_gas'] == 53939
+    assert ts1.halos[2]['hostHalo'] == ts1.halos[0]
+    for h in ts1.halos:
+        names_except_child = [name for name in h.keys() if name != 'childHalo'] # there can be several children
+        assert len(set(names_except_child)) == len(names_except_child)
+
 def test_default_value():
     class AHFStatFileWithDefaultValues(stat.AHFStatFile):
         _column_translations = {'nonexistent_column': translations.DefaultValue('nonexistent_column', 42),

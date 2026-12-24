@@ -111,6 +111,38 @@ def test_calculate_all_limit():
     Mv, = tangos.get_timestep("sim/ts2").calculate_all("Mvir",limit=3)
     npt.assert_allclose(Mv, [5, 6, 7])
 
+def test_calculate_all_ordering():
+    """Objects should be returned in the documented order, whatever order their properties were stored in"""
+    creator = tangos.testing.simulation_generator.SimulationGeneratorForTests("sim_ordering")
+    ts = creator.add_timestep()
+    halos = creator.add_objects_to_timestep(4)
+    for i in 3, 1, 4, 2:
+        halos[i-1]['stored_out_of_order'] = i
+
+    npt.assert_equal(ts.calculate_all("stored_out_of_order"), [[1, 2, 3, 4]])
+    npt.assert_equal(ts.calculate_all("stored_out_of_order", limit=3), [[1, 2, 3]])
+
+    # now make the ordering by halo number differ from the ordering by database ID
+    halos[0].halo_number = 10
+    tangos.get_default_session().commit()
+
+    npt.assert_equal(ts.calculate_all("stored_out_of_order"), [[1, 2, 3, 4]])
+    npt.assert_equal(ts.calculate_all("stored_out_of_order", order_by_halo_number=True), [[2, 3, 4, 1]])
+    npt.assert_equal(ts.calculate_all("stored_out_of_order", order_by_halo_number=True, limit=3), [[2, 3, 4]])
+
+def test_calculate_all_ordering_with_shared_halo_number():
+    """Objects of different types can have the same halo number, but should still have a well-defined order"""
+    creator = tangos.testing.simulation_generator.SimulationGeneratorForTests("sim_ordering_shared_number")
+    ts = creator.add_timestep()
+    halo_1, halo_2 = creator.add_objects_to_timestep(2)
+    bh_1, bh_2 = creator.add_bhs_to_timestep(2)
+    for obj in bh_2, bh_1, halo_2, halo_1:
+        obj['object_id'] = obj.id
+
+    expected = [[halo_1.id, bh_1.id, halo_2.id, bh_2.id]]
+    npt.assert_equal(ts.calculate_all("object_id", order_by_halo_number=True), expected)
+    npt.assert_equal(ts.calculate_all("object_id", order_by_halo_number=True, limit=4), expected)
+
 def test_gather_function():
 
     Vv, = tangos.get_timestep("sim/ts1").calculate_all("RvirPlusMvir()")

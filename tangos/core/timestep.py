@@ -149,21 +149,24 @@ class TimeStep(Base):
         if object_typetag:
             object_typecode = SimulationObjectBase.object_typecode_from_tag(object_typetag)
 
+        # NB different types of object can share a halo number, so it doesn't fully define the order
+        order_by = ['halo_number', 'id'] if order_by_halo_number else ['id']
+
         property_description = live_calculation.parse_property_list(*plist)
 
         @contextlib.contextmanager
         def objects_in_this_timestep(session):
             halo_alias = SimulationObjectBase
-            raw_query = session.query(SimulationObjectBase).filter_by(timestep_id=self.id)
-            if order_by_halo_number:
-                raw_query = raw_query.order_by(SimulationObjectBase.halo_number)
+            raw_query = session.query(SimulationObjectBase).filter_by(timestep_id=self.id).\
+                order_by(*[getattr(SimulationObjectBase, column) for column in order_by])
             if object_typecode is not None:
                 raw_query = raw_query.filter_by(object_typecode=object_typecode)
             if limit:
                 # old-style sqlalchemy: from_self required for onwards joins
                 # raw_query = raw_query.limit(limit).from_self()
                 halo_alias = aliased(SimulationObjectBase, raw_query.limit(limit).subquery())
-                raw_query = session.query(halo_alias)
+                # the ordering has to be repeated, as it isn't inherited from the subquery
+                raw_query = session.query(halo_alias).order_by(*[getattr(halo_alias, column) for column in order_by])
             yield raw_query, halo_alias
 
         return live_calculation.calculate_over_objects(property_description,

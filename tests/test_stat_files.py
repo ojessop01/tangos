@@ -122,18 +122,25 @@ def test_insert_properties():
 
 def test_insert_all_properties():
     """If no names are specified, every available property should be imported, but only once"""
-    for h in ts1.halos:
-        db.get_default_session().delete(h) # remove previous objects so that we can add them afresh
-    adder = add_simulation.SimulationAdderUpdater(sim.get_output_handler())
-    adder.add_objects_to_timestep(ts1)
-    importer = property_importer.PropertyImporter()
-    importer.handler = sim.get_output_handler()
-    importer._import_properties_for_timestep(ts1, [], 'halo')
-    assert ts1.halos[2]['n_gas'] == 53939
-    assert ts1.halos[2]['hostHalo'] == ts1.halos[0]
-    for h in ts1.halos:
-        names_except_child = [name for name in h.keys() if name != 'childHalo'] # there can be several children
-        assert len(set(names_except_child)) == len(names_except_child)
+    with testing.blank_db_for_testing(testing_db_name="test_insert_all_properties"):
+        new_session = db.core.get_default_session()
+        new_sim = tangos.core.simulation.Simulation("test_stat_files")
+        new_ts = tangos.core.timestep.TimeStep(new_sim, "pioneer50h128.1536gst1.bwK1.000832")
+        new_ts.time_gyr = 6
+        new_ts.redshift = 2.323
+        new_session.add_all([new_sim, new_ts])
+        new_session.commit()
+
+        add_simulation.SimulationAdderUpdater(new_sim.get_output_handler()).add_objects_to_timestep(new_ts)
+        importer = property_importer.PropertyImporter()
+        importer.parse_command_line("--for test_stat_files".split())
+        importer.run_calculation_loop()
+
+        assert new_ts.halos[2]['n_gas'] == 53939
+        assert new_ts.halos[2]['hostHalo'] == new_ts.halos[0]
+        for h in new_ts.halos:
+            names_except_child = [name for name in h.keys() if name != 'childHalo'] # there can be several children
+            assert len(set(names_except_child)) == len(names_except_child)
 
 def test_default_value():
     class AHFStatFileWithDefaultValues(stat.AHFStatFile):

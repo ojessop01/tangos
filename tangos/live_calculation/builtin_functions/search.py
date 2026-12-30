@@ -6,7 +6,6 @@ from .. import (
     FixedInput,
     FixedNumericInput,
     MultiCalculation,
-    ReturnInputHalos,
     StoredProperty,
 )
 
@@ -22,23 +21,26 @@ def _find_progenitor_or_descendant(source_halos, property_proxy, property_criter
 
     sources_for_each_value = all_major_progs_strategy.sources()
 
-    property_and_obj = MultiCalculation(ReturnInputHalos(), property_proxy.name)
+    all_major_progs = all_major_progs_strategy.all()
+    property_calculation = MultiCalculation(property_proxy.name)
 
-    with all_major_progs_strategy.temp_table() as tt:
+    # supplement_halo_query loads objects with incomplete property collections, so it needs a session of its own. Otherwise
+    # the caller would be left with halos that seem to be missing their other properties (see calculate_over_objects).
+    with core.Session() as session, \
+         thl.temporary_halolist_table(session, [h.id for h in all_major_progs]) as tt:
         # the query has to explicitly include the source_id, otherwise the sqlalchemy dedup
         # process removes duplicates rows (e.g. if there are several null results, only the
         # first will be returned!)
         raw_query = thl.enumerated_halo_query(tt)
-        query = property_and_obj.supplement_halo_query(raw_query)
-        all_major_progs = [x[1] for x in query.all()]
-        db_objects_for_each_value, values = property_and_obj.values(all_major_progs)
+        query = property_calculation.supplement_halo_query(raw_query)
+        values, = property_calculation.values([x[1] for x in query.all()])
 
     assert len(values) == len(all_major_progs) == len(sources_for_each_value)
 
     # eliminate all None values
     mask = np.asarray(values)!=None
     sources_for_each_value = np.asarray(sources_for_each_value)[mask]
-    db_objects_for_each_value = np.asarray(db_objects_for_each_value)[mask]
+    db_objects_for_each_value = np.asarray(all_major_progs, dtype=object)[mask]
     values = np.asarray(values)[mask]
 
     # now re-organize the values so that we have one per source

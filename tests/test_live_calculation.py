@@ -410,7 +410,9 @@ def test_non_existent_redirection_multihalo():
 
 def test_faulty_multi_calculation():
     # Check that one bad calculation does not prevent the others from being calculated
-    session = tangos.get_default_session()
+    # NB this query only loads some of the properties of each halo. It needs its own session, otherwise subsequent tests
+    # may be given the same halo objects and find that the other properties are missing.
+    session = tangos.core.Session()
     calc = lc.MultiCalculation("dbid()", "BH_mass", "dbid()")
     query = session.query(tangos.core.halo.Halo)
     query = calc.supplement_halo_query(query)

@@ -138,6 +138,15 @@ def test_historical_value_finding_missing_data():
     assert_halolists_equal(sources, ["sim/ts3/1", "sim/ts3/2"])
     assert_halolists_equal(targets, ["sim/ts1/2", "sim/ts1/3"])
 
+def test_historical_value_finding_does_not_affect_other_properties():
+    """All properties of the halos should still be available, not only the one that was used for the search"""
+    halo = db.get_halo("sim/ts1/2")
+    descendant = halo.calculate("find_descendant(testval, 'min')")
+    assert descendant == db.get_halo("sim/ts3/1")
+    assert halo['testval2'] == 10.0
+    assert halo.calculate('testval2') == 10.0
+    assert 'ptcls_in_common' in descendant.keys()
+
 def test_latest_earliest():
     earliest = db.get_halo("sim/ts3/1").calculate("earliest()")
     assert earliest == db.get_halo("sim/ts3/1").earliest
